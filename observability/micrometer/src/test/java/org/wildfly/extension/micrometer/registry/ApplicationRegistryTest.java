@@ -40,9 +40,9 @@ import io.micrometer.core.instrument.search.RequiredSearch;
 import io.micrometer.prometheusmetrics.PrometheusConfig;
 import io.micrometer.prometheusmetrics.PrometheusMeterRegistry;
 import org.jboss.resteasy.spi.InternalServerErrorException;
-import org.junit.Assert;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 public class ApplicationRegistryTest {
 
@@ -57,7 +57,7 @@ public class ApplicationRegistryTest {
     private ApplicationRegistry appRegistry1;
     private ApplicationRegistry appRegistry2;
 
-    @Before
+    @BeforeEach
     public void setUp() {
         systemRegistry = new CompositeMeterRegistry();
         systemRegistry.add(new PrometheusMeterRegistry(PrometheusConfig.DEFAULT));
@@ -95,8 +95,8 @@ public class ApplicationRegistryTest {
 
     @Test
     public void verifySystemMeters() {
-        Assert.assertNotNull(systemRegistry.find(METER_SYSTEM).meter());
-        Assert.assertNotNull(systemRegistry.find(METER_JVM_MEMORY).meter());
+        Assertions.assertNotNull(systemRegistry.find(METER_SYSTEM).meter());
+        Assertions.assertNotNull(systemRegistry.find(METER_JVM_MEMORY).meter());
     }
 
     @Test
@@ -108,40 +108,40 @@ public class ApplicationRegistryTest {
         Counter counter4 = appRegistry2.counter(METER_APP);
 
         // System metrics should not be visible
-        Assert.assertEquals(0d, counter1.count(), 0.0);
+        Assertions.assertEquals(0d, counter1.count(), 0.0);
         assertMetricBelongsToDeployment(counter1.getId(), DEPLOYMENT1);
-        Assert.assertEquals(0d, counter2.count(), 0.0);
+        Assertions.assertEquals(0d, counter2.count(), 0.0);
 
-        Assert.assertEquals(5d, counter3.count(), 0.0);
+        Assertions.assertEquals(5d, counter3.count(), 0.0);
         assertMetricBelongsToDeployment(counter3.getId(), DEPLOYMENT1);
 
-        Assert.assertEquals(5, counter4.count(), 0.0);
+        Assertions.assertEquals(5, counter4.count(), 0.0);
         assertMetricBelongsToDeployment(counter4.getId(), DEPLOYMENT2);
     }
 
     @Test
     public void testFind() {
         // Should find meters from correct registry
-        Assert.assertNotNull(appRegistry1.find(METER_APP).tag(TAG_WF_DEPLOYMENT, DEPLOYMENT1).counter());
-        Assert.assertNotNull(appRegistry2.find(METER_APP).tag(TAG_WF_DEPLOYMENT, DEPLOYMENT2).counter());
+        Assertions.assertNotNull(appRegistry1.find(METER_APP).tag(TAG_WF_DEPLOYMENT, DEPLOYMENT1).counter());
+        Assertions.assertNotNull(appRegistry2.find(METER_APP).tag(TAG_WF_DEPLOYMENT, DEPLOYMENT2).counter());
         // Should NOT find meters from other registry
-        Assert.assertNull(appRegistry1.find(METER_APP).tag(TAG_WF_DEPLOYMENT, DEPLOYMENT2).counter());
-        Assert.assertNull(appRegistry2.find(METER_APP).tag(TAG_WF_DEPLOYMENT, DEPLOYMENT1).counter());
+        Assertions.assertNull(appRegistry1.find(METER_APP).tag(TAG_WF_DEPLOYMENT, DEPLOYMENT2).counter());
+        Assertions.assertNull(appRegistry2.find(METER_APP).tag(TAG_WF_DEPLOYMENT, DEPLOYMENT1).counter());
     }
 
     @Test
     public void testFindForSystemMetrics() {
         // System metrics should not be visible
-        Assert.assertNull(appRegistry1.find(METER_JVM_MEMORY).meter());
-        Assert.assertNull(appRegistry2.find(METER_JVM_MEMORY).meter());
+        Assertions.assertNull(appRegistry1.find(METER_JVM_MEMORY).meter());
+        Assertions.assertNull(appRegistry2.find(METER_JVM_MEMORY).meter());
     }
 
     @Test
     public void testGetForSystemMetrics() {
-        Assert.assertThrows(MeterNotFoundException.class, () -> appRegistry1.get(METER_SYSTEM).meter());
-        Assert.assertThrows(MeterNotFoundException.class, () -> appRegistry1.get(METER_JVM_MEMORY).meter());
-        Assert.assertThrows(MeterNotFoundException.class, () -> appRegistry2.get(METER_SYSTEM).meter());
-        Assert.assertThrows(MeterNotFoundException.class, () -> appRegistry2.get(METER_JVM_MEMORY).meter());
+        Assertions.assertThrows(MeterNotFoundException.class, () -> appRegistry1.get(METER_SYSTEM).meter());
+        Assertions.assertThrows(MeterNotFoundException.class, () -> appRegistry1.get(METER_JVM_MEMORY).meter());
+        Assertions.assertThrows(MeterNotFoundException.class, () -> appRegistry2.get(METER_SYSTEM).meter());
+        Assertions.assertThrows(MeterNotFoundException.class, () -> appRegistry2.get(METER_JVM_MEMORY).meter());
     }
 
     @Test
@@ -151,7 +151,7 @@ public class ApplicationRegistryTest {
         // Should fail
         try {
             appRegistry2.get(METER_APP).tag(TAG_WF_DEPLOYMENT, DEPLOYMENT1).counter();
-            Assert.fail("Meter from other register should not be visible.");
+            Assertions.fail("Meter from other register should not be visible.");
         } catch (MeterNotFoundException e) {
             //
         }
@@ -161,7 +161,7 @@ public class ApplicationRegistryTest {
         // Should fail
         try {
             appRegistry1.get(METER_APP).tag(TAG_WF_DEPLOYMENT, DEPLOYMENT2).counter();
-            Assert.fail("Meter from other register should not be visible.");
+            Assertions.fail("Meter from other register should not be visible.");
         } catch (MeterNotFoundException e) {
             //
         }
@@ -169,17 +169,17 @@ public class ApplicationRegistryTest {
 
     @Test
     public void testGetMeters() {
-        Assert.assertTrue(appRegistry1.getMeters().stream()
+        Assertions.assertTrue(appRegistry1.getMeters().stream()
                 .noneMatch(m -> containsWrongDeploymentTag(m.getId(), DEPLOYMENT1)));
-        Assert.assertTrue(appRegistry2.getMeters().stream()
+        Assertions.assertTrue(appRegistry2.getMeters().stream()
                 .noneMatch(m -> containsWrongDeploymentTag(m.getId(), DEPLOYMENT2)));
     }
 
     @Test
     public void testGetMetersForSystemMetrics() {
-        Assert.assertTrue(appRegistry1.getMeters().stream()
+        Assertions.assertTrue(appRegistry1.getMeters().stream()
                 .noneMatch(m -> m.getId().getTag(TAG_WF_DEPLOYMENT) == null));
-        Assert.assertTrue(appRegistry2.getMeters().stream()
+        Assertions.assertTrue(appRegistry2.getMeters().stream()
                 .noneMatch(m -> m.getId().getTag(TAG_WF_DEPLOYMENT) == null));
     }
 
@@ -191,8 +191,8 @@ public class ApplicationRegistryTest {
 
     @Test
     public void testRemoveByMeter() {
-        Assert.assertNotNull(appRegistry1.remove(appRegistry1.counter(METER_APP)));
-        Assert.assertNull(appRegistry1.remove(appRegistry2.counter(METER_APP)));
+        Assertions.assertNotNull(appRegistry1.remove(appRegistry1.counter(METER_APP)));
+        Assertions.assertNull(appRegistry1.remove(appRegistry2.counter(METER_APP)));
     }
 
     @Test
@@ -201,10 +201,10 @@ public class ApplicationRegistryTest {
         Meter.Id other = new Meter.Id(METER_APP, Tags.of(TAG_WF_DEPLOYMENT, DEPLOYMENT2), null, null, Meter.Type.COUNTER);
         Meter.Id system = new Meter.Id(METER_JVM_MEMORY, Tags.empty(), null, null, Meter.Type.COUNTER);
 
-        Assert.assertNotNull(appRegistry1.remove(good));
-        Assert.assertNull(appRegistry1.remove(other));
-        Assert.assertNull(appRegistry1.remove(system));
-        Assert.assertNull(appRegistry2.remove(system));
+        Assertions.assertNotNull(appRegistry1.remove(good));
+        Assertions.assertNull(appRegistry1.remove(other));
+        Assertions.assertNull(appRegistry1.remove(system));
+        Assertions.assertNull(appRegistry2.remove(system));
     }
 
     @Test
@@ -213,10 +213,10 @@ public class ApplicationRegistryTest {
         Meter.Id other = new Meter.Id(METER_APP, Tags.of(TAG_WF_DEPLOYMENT, DEPLOYMENT2), null, null, Meter.Type.COUNTER);
         Meter.Id system = new Meter.Id(METER_JVM_MEMORY, Tags.empty(), null, null, Meter.Type.COUNTER);
 
-        Assert.assertNotNull(appRegistry1.removeByPreFilterId(good));
-        Assert.assertNull(appRegistry1.removeByPreFilterId(other));
-        Assert.assertNull(appRegistry1.remove(system));
-        Assert.assertNull(appRegistry2.remove(system));
+        Assertions.assertNotNull(appRegistry1.removeByPreFilterId(good));
+        Assertions.assertNull(appRegistry1.removeByPreFilterId(other));
+        Assertions.assertNull(appRegistry1.remove(system));
+        Assertions.assertNull(appRegistry2.remove(system));
     }
 
     @Test
@@ -280,15 +280,15 @@ public class ApplicationRegistryTest {
 
     @Test
     public void testClear() {
-        Assert.assertFalse(systemRegistry.getMeters().isEmpty());
-        Assert.assertFalse(appRegistry1.getMeters().isEmpty());
-        Assert.assertFalse(appRegistry2.getMeters().isEmpty());
+        Assertions.assertFalse(systemRegistry.getMeters().isEmpty());
+        Assertions.assertFalse(appRegistry1.getMeters().isEmpty());
+        Assertions.assertFalse(appRegistry2.getMeters().isEmpty());
 
         appRegistry1.clear();
 
-        Assert.assertFalse(systemRegistry.getMeters().isEmpty());
-        Assert.assertTrue(appRegistry1.getMeters().isEmpty());
-        Assert.assertFalse(appRegistry2.getMeters().isEmpty());
+        Assertions.assertFalse(systemRegistry.getMeters().isEmpty());
+        Assertions.assertTrue(appRegistry1.getMeters().isEmpty());
+        Assertions.assertFalse(appRegistry2.getMeters().isEmpty());
     }
 
     // Tests for Builder pattern registration (WFLY-21339)
@@ -301,8 +301,8 @@ public class ApplicationRegistryTest {
                 .register(appRegistry1);
 
         // Verify the counter is registered in the parent registry with deployment tag
-        Assert.assertNotNull("Counter should be in parent registry",
-                systemRegistry.find(meterName).tag(TAG_WF_DEPLOYMENT, DEPLOYMENT1).counter());
+        Assertions.assertNotNull(systemRegistry.find(meterName).tag(TAG_WF_DEPLOYMENT, DEPLOYMENT1).counter(),
+                "Counter should be in parent registry");
         assertMetricBelongsToDeployment(counter.getId(), DEPLOYMENT1);
     }
 
@@ -316,8 +316,9 @@ public class ApplicationRegistryTest {
 
         // Verify the gauge is registered in the parent registry with deployment tag
         Gauge gauge = systemRegistry.find(meterName).tag(TAG_WF_DEPLOYMENT, DEPLOYMENT1).gauge();
-        Assert.assertNotNull("Gauge should be in parent registry", gauge);
-        Assert.assertEquals(42.0, gauge.value(), 0.0);
+        Assertions.assertNotNull(gauge,
+                "Gauge should be in parent registry");
+        Assertions.assertEquals(42.0, gauge.value(), 0.0);
     }
 
     @Test
@@ -328,8 +329,8 @@ public class ApplicationRegistryTest {
                 .register(appRegistry1);
 
         // Verify the timer is registered in the parent registry with deployment tag
-        Assert.assertNotNull("Timer should be in parent registry",
-                systemRegistry.find(meterName).tag(TAG_WF_DEPLOYMENT, DEPLOYMENT1).timer());
+        Assertions.assertNotNull(systemRegistry.find(meterName).tag(TAG_WF_DEPLOYMENT, DEPLOYMENT1).timer(),
+                "Timer should be in parent registry");
         assertMetricBelongsToDeployment(timer.getId(), DEPLOYMENT1);
     }
 
@@ -342,9 +343,9 @@ public class ApplicationRegistryTest {
                 .register(appRegistry1);
         var snapshot = timer.takeSnapshot();
         var counts = snapshot.histogramCounts();
-        Assert.assertEquals(6, counts.length);
-        Assert.assertEquals(Duration.ofMillis(10).toNanos(), counts[0].bucket(), 0.1);
-        Assert.assertEquals(Duration.ofMillis(200).toNanos(), counts[counts.length-1].bucket(), 0.1);
+        Assertions.assertEquals(6, counts.length);
+        Assertions.assertEquals(Duration.ofMillis(10).toNanos(), counts[0].bucket(), 0.1);
+        Assertions.assertEquals(Duration.ofMillis(200).toNanos(), counts[counts.length-1].bucket(), 0.1);
     }
 
     @Test
@@ -355,9 +356,9 @@ public class ApplicationRegistryTest {
                 .maximumExpectedValue(Duration.ofSeconds(10)).register(appRegistry1);
         var snapshot = timer.takeSnapshot();
         var counts = snapshot.histogramCounts();
-        Assert.assertTrue(counts.length > 0);
-        Assert.assertEquals(Duration.ofMillis(1).toNanos(), counts[0].bucket(), 0.1);
-        Assert.assertEquals(Duration.ofSeconds(10).toNanos(), counts[counts.length - 1].bucket(), 0.1);
+        Assertions.assertTrue(counts.length > 0);
+        Assertions.assertEquals(Duration.ofMillis(1).toNanos(), counts[0].bucket(), 0.1);
+        Assertions.assertEquals(Duration.ofSeconds(10).toNanos(), counts[counts.length - 1].bucket(), 0.1);
     }
 
     @Test
@@ -375,11 +376,11 @@ public class ApplicationRegistryTest {
         counter2.increment(20);
 
         // Verify isolation - each app sees only its own counter
-        Assert.assertEquals(10.0, appRegistry1.get(meterName).tag(TAG_WF_DEPLOYMENT, DEPLOYMENT1).counter().count(), 0.0);
-        Assert.assertEquals(20.0, appRegistry2.get(meterName).tag(TAG_WF_DEPLOYMENT, DEPLOYMENT2).counter().count(), 0.0);
+        Assertions.assertEquals(10.0, appRegistry1.get(meterName).tag(TAG_WF_DEPLOYMENT, DEPLOYMENT1).counter().count(), 0.0);
+        Assertions.assertEquals(20.0, appRegistry2.get(meterName).tag(TAG_WF_DEPLOYMENT, DEPLOYMENT2).counter().count(), 0.0);
 
         // Verify app1 cannot see app2's counter
-        Assert.assertThrows(MeterNotFoundException.class,
+        Assertions.assertThrows(MeterNotFoundException.class,
                 () -> appRegistry1.get(meterName).tag(TAG_WF_DEPLOYMENT, DEPLOYMENT2).counter());
     }
 
@@ -391,8 +392,8 @@ public class ApplicationRegistryTest {
                 .register(appRegistry1);
 
         // Verify the summary is registered in the parent registry with deployment tag
-        Assert.assertNotNull("DistributionSummary should be in parent registry",
-                systemRegistry.find(meterName).tag(TAG_WF_DEPLOYMENT, DEPLOYMENT1).summary());
+        Assertions.assertNotNull(systemRegistry.find(meterName).tag(TAG_WF_DEPLOYMENT, DEPLOYMENT1).summary(),
+                "DistributionSummary should be in parent registry");
         assertMetricBelongsToDeployment(summary.getId(), DEPLOYMENT1);
     }
 
@@ -403,9 +404,9 @@ public class ApplicationRegistryTest {
                 .serviceLevelObjectives(100, 200, 300, 500, 1000).register(appRegistry1);
         var snapshot = summary.takeSnapshot();
         var counts = snapshot.histogramCounts();
-        Assert.assertEquals(5, counts.length);
-        Assert.assertEquals(100.0, counts[0].bucket(), 0.1);
-        Assert.assertEquals(1000.0, counts[counts.length - 1].bucket(), 0.1);
+        Assertions.assertEquals(5, counts.length);
+        Assertions.assertEquals(100.0, counts[0].bucket(), 0.1);
+        Assertions.assertEquals(1000.0, counts[counts.length - 1].bucket(), 0.1);
     }
 
     @Test
@@ -416,9 +417,9 @@ public class ApplicationRegistryTest {
 
         var snapshot = summary.takeSnapshot();
         var counts = snapshot.histogramCounts();
-        Assert.assertTrue(counts.length > 0);
-        Assert.assertEquals(1.0, (counts[0]).bucket(), 0.1);
-        Assert.assertEquals(100.0, (counts[counts.length - 1]).bucket(), 0.1);
+        Assertions.assertTrue(counts.length > 0);
+        Assertions.assertEquals(1.0, (counts[0]).bucket(), 0.1);
+        Assertions.assertEquals(100.0, (counts[counts.length - 1]).bucket(), 0.1);
     }
 
     @Test
@@ -430,8 +431,8 @@ public class ApplicationRegistryTest {
                 .register(appRegistry1);
 
         // Verify the function counter is registered in the parent registry with deployment tag
-        Assert.assertNotNull("FunctionCounter should be in parent registry",
-                systemRegistry.find(meterName).tag(TAG_WF_DEPLOYMENT, DEPLOYMENT1).functionCounter());
+        Assertions.assertNotNull(systemRegistry.find(meterName).tag(TAG_WF_DEPLOYMENT, DEPLOYMENT1).functionCounter(),
+                "FunctionCounter should be in parent registry");
         assertMetricBelongsToDeployment(functionCounter.getId(), DEPLOYMENT1);
     }
 
@@ -445,8 +446,8 @@ public class ApplicationRegistryTest {
                 .register(appRegistry1);
 
         // Verify the function timer is registered in the parent registry with deployment tag
-        Assert.assertNotNull("FunctionTimer should be in parent registry",
-                systemRegistry.find(meterName).tag(TAG_WF_DEPLOYMENT, DEPLOYMENT1).functionTimer());
+        Assertions.assertNotNull(systemRegistry.find(meterName).tag(TAG_WF_DEPLOYMENT, DEPLOYMENT1).functionTimer(),
+                "FunctionTimer should be in parent registry");
         assertMetricBelongsToDeployment(functionTimer.getId(), DEPLOYMENT1);
     }
 
@@ -458,8 +459,8 @@ public class ApplicationRegistryTest {
                 .register(appRegistry1);
 
         // Verify the long task timer is registered in the parent registry with deployment tag
-        Assert.assertNotNull("LongTaskTimer should be in parent registry",
-                systemRegistry.find(meterName).tag(TAG_WF_DEPLOYMENT, DEPLOYMENT1).longTaskTimer());
+        Assertions.assertNotNull(systemRegistry.find(meterName).tag(TAG_WF_DEPLOYMENT, DEPLOYMENT1).longTaskTimer(),
+                "LongTaskTimer should be in parent registry");
         assertMetricBelongsToDeployment(longTaskTimer.getId(), DEPLOYMENT1);
     }
 
@@ -472,9 +473,9 @@ public class ApplicationRegistryTest {
                 .register(appRegistry1);
         var snapshot = longTaskTimer.takeSnapshot();
         var counts = snapshot.histogramCounts();
-        Assert.assertEquals(6, counts.length);
-        Assert.assertEquals(Duration.ofMillis(2).toNanos(), counts[0].bucket(), 0.1);
-        Assert.assertEquals(Duration.ofMillis(200).toNanos(), counts[counts.length - 1].bucket(), 0.1);
+        Assertions.assertEquals(6, counts.length);
+        Assertions.assertEquals(Duration.ofMillis(2).toNanos(), counts[0].bucket(), 0.1);
+        Assertions.assertEquals(Duration.ofMillis(200).toNanos(), counts[counts.length - 1].bucket(), 0.1);
     }
 
     @Test
@@ -485,9 +486,9 @@ public class ApplicationRegistryTest {
                 .maximumExpectedValue(Duration.ofSeconds(60)).register(appRegistry1);
         var snapshot = longTaskTimer.takeSnapshot();
         var counts = snapshot.histogramCounts();
-        Assert.assertTrue(counts.length > 0);
-        Assert.assertEquals(Duration.ofMillis(1).toNanos(), counts[0].bucket(), 0.1);
-        Assert.assertEquals(Duration.ofSeconds(60).toNanos(), counts[counts.length - 1].bucket(), 0.1);
+        Assertions.assertTrue(counts.length > 0);
+        Assertions.assertEquals(Duration.ofMillis(1).toNanos(), counts[0].bucket(), 0.1);
+        Assertions.assertEquals(Duration.ofSeconds(60).toNanos(), counts[counts.length - 1].bucket(), 0.1);
     }
 
     @Test
@@ -499,8 +500,8 @@ public class ApplicationRegistryTest {
                 .register(appRegistry1);
 
         // Verify the time gauge is registered in the parent registry with deployment tag
-        Assert.assertNotNull("TimeGauge should be in parent registry",
-                systemRegistry.find(meterName).tag(TAG_WF_DEPLOYMENT, DEPLOYMENT1).timeGauge());
+        Assertions.assertNotNull(systemRegistry.find(meterName).tag(TAG_WF_DEPLOYMENT, DEPLOYMENT1).timeGauge(),
+                "TimeGauge should be in parent registry");
         assertMetricBelongsToDeployment(timeGauge.getId(), DEPLOYMENT1);
     }
 
@@ -512,8 +513,8 @@ public class ApplicationRegistryTest {
                 .register(appRegistry1);
 
         // Verify the meter is registered in the parent registry with deployment tag
-        Assert.assertNotNull("Meter should be in parent registry",
-                systemRegistry.find(meterName).tag(TAG_WF_DEPLOYMENT, DEPLOYMENT1).meter());
+        Assertions.assertNotNull(systemRegistry.find(meterName).tag(TAG_WF_DEPLOYMENT, DEPLOYMENT1).meter(),
+                "Meter should be in parent registry");
         assertMetricBelongsToDeployment(meter.getId(), DEPLOYMENT1);
     }
 
@@ -540,7 +541,7 @@ public class ApplicationRegistryTest {
     }
 
     private void assertMetricBelongsToDeployment(Meter.Id id, String deploymentName) {
-        Assert.assertFalse("Meter " + id + " contains the wrong deployment tag",
-                containsWrongDeploymentTag(id, deploymentName));
+        Assertions.assertFalse(containsWrongDeploymentTag(id, deploymentName),
+                "Meter " + id + " contains the wrong deployment tag");
     }
 }

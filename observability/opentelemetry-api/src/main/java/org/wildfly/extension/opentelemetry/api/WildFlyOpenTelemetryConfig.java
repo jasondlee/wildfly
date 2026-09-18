@@ -5,15 +5,16 @@
 
 package org.wildfly.extension.opentelemetry.api;
 
-import java.util.Collections;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 import io.smallrye.opentelemetry.api.OpenTelemetryConfig;
+import org.wildfly.extension.observability.shared.FilterModel;
 import org.wildfly.service.descriptor.NullaryServiceDescriptor;
 
 public final class WildFlyOpenTelemetryConfig implements OpenTelemetryConfig {
-    public static NullaryServiceDescriptor<WildFlyOpenTelemetryConfig> SERVICE_DESCRIPTOR =
+    public static final NullaryServiceDescriptor<WildFlyOpenTelemetryConfig> SERVICE_DESCRIPTOR =
             NullaryServiceDescriptor.of("org.wildfly.extension.opentelemetry.config",
                 WildFlyOpenTelemetryConfig.class);
 
@@ -33,18 +34,50 @@ public final class WildFlyOpenTelemetryConfig implements OpenTelemetryConfig {
     public static final String OTEL_TRACES_SAMPLER_ARG = "otel.traces.sampler.arg";
 
     private final Map<String, String> properties;
+    private final List<FilterModel> filters;
+    private final boolean systemMetrics;
 
-    WildFlyOpenTelemetryConfig(Map<String, String> properties) {
-        this.properties = Collections.unmodifiableMap(properties);
+    /**
+     * Snapshots the resolved SDK properties and metric settings for the lifetime of the subsystem service.
+     *
+     * @param properties SDK configuration properties
+     * @param filters filters for exported metrics
+     * @param systemMetrics whether to collect JVM runtime metrics
+     */
+    WildFlyOpenTelemetryConfig(Map<String, String> properties, List<FilterModel> filters, boolean systemMetrics) {
+        this.properties = Map.copyOf(properties);
+        this.filters = List.copyOf(filters);
+        this.systemMetrics = systemMetrics;
     }
 
+    /** {@inheritDoc} */
     @Override
     public Map<String, String> properties() {
         return properties;
     }
 
+    /**
+     * Returns the subsystem's export filters for server and deployment metrics.
+     *
+     * @return the immutable list of filters
+     */
+    public List<FilterModel> getFilters() {
+        return filters;
+    }
+
+    /**
+     * Indicates whether the server SDK should register JVM runtime metrics.
+     *
+     * @return whether JVM runtime metrics are enabled
+     */
+    public boolean exposeSystemMetrics() {
+        return systemMetrics;
+    }
+
     public static class Builder {
         final Map<String, String> properties = new HashMap<>();
+        private List<FilterModel> filters = List.of();
+        private boolean systemMetrics = true;
 
         public Builder() {
             addValue(OTEL_EXPORTER_OTLP_PROTOCOL, "grpc");
@@ -128,8 +161,30 @@ public final class WildFlyOpenTelemetryConfig implements OpenTelemetryConfig {
             return this;
         }
 
+        /**
+         * Sets the filters applied before metrics are exported.
+         *
+         * @param filters the configured export filters
+         * @return this builder
+         */
+        public Builder setFilters(List<FilterModel> filters) {
+            this.filters = filters;
+            return this;
+        }
+
+        /**
+         * Enables or disables registering JVM runtime metrics on the server SDK.
+         *
+         * @param systemMetrics whether to register JVM runtime metrics
+         * @return this builder
+         */
+        public Builder setSystemMetrics(boolean systemMetrics) {
+            this.systemMetrics = systemMetrics;
+            return this;
+        }
+
         public WildFlyOpenTelemetryConfig build() {
-            return new WildFlyOpenTelemetryConfig(properties);
+            return new WildFlyOpenTelemetryConfig(properties, filters, systemMetrics);
         }
 
         /**

@@ -4,8 +4,9 @@
  */
 package org.wildfly.extension.micrometer;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -16,7 +17,7 @@ import org.jboss.as.controller.notification.Notification;
 import org.jboss.as.controller.notification.NotificationFilter;
 import org.jboss.as.controller.notification.NotificationHandler;
 import org.jboss.as.controller.notification.NotificationHandlerRegistry;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 /** Verifies notification registration, filtering, idempotency, and dispatch. */
 public class MicrometerNotificationHandlerTest {
@@ -29,9 +30,10 @@ public class MicrometerNotificationHandlerTest {
         handler.start();
         handler.stop();
 
-        assertEquals("Handler should register once", 1, registry.registered.size());
-        assertEquals("Unregistration should match registration", registry.registered.get(0), registry.unregistered.get(0));
-        assertEquals("Handler should listen at any address", NotificationHandlerRegistry.ANY_ADDRESS, registry.registered.get(0).address());
+        assertEquals(1, registry.registered.size(), "Handler should register once");
+        assertEquals(registry.registered.get(0), registry.unregistered.get(0), "Unregistration should match registration");
+        assertEquals(NotificationHandlerRegistry.ANY_ADDRESS, registry.registered.get(0).address(),
+                "Handler should listen at any address");
     }
 
     /** Verifies repeated start and stop calls do not duplicate registry operations. */
@@ -45,8 +47,8 @@ public class MicrometerNotificationHandlerTest {
         handler.stop();
         handler.stop();
 
-        assertEquals("Repeated start should register once", 1, registry.registered.size());
-        assertEquals("Repeated stop should unregister once", 1, registry.unregistered.size());
+        assertEquals(1, registry.registered.size(), "Repeated start should register once");
+        assertEquals(1, registry.unregistered.size(), "Repeated stop should unregister once");
     }
 
     /** Verifies that only resource lifecycle notifications pass the filter. */
@@ -58,9 +60,12 @@ public class MicrometerNotificationHandlerTest {
         handler.start();
         NotificationFilter filter = registry.registered.get(0).filter();
 
-        assertTrue("Added notification should pass", filter.isNotificationEnabled(new Notification("resource-added", PathAddress.EMPTY_ADDRESS, "added")));
-        assertTrue("Removed notification should pass", filter.isNotificationEnabled(new Notification("resource-removed", PathAddress.EMPTY_ADDRESS, "removed")));
-        assertTrue("Attribute notification should be filtered", !filter.isNotificationEnabled(new Notification("attribute-value-written", PathAddress.EMPTY_ADDRESS, "written")));
+        assertTrue(filter.isNotificationEnabled(new Notification("resource-added", PathAddress.EMPTY_ADDRESS, "added")),
+                "Added notification should pass");
+        assertTrue(filter.isNotificationEnabled(new Notification("resource-removed", PathAddress.EMPTY_ADDRESS, "removed")),
+                "Removed notification should pass");
+        assertFalse(filter.isNotificationEnabled(new Notification("attribute-value-written", PathAddress.EMPTY_ADDRESS, "written")),
+                "Attribute notification should be filtered");
     }
 
     /** Verifies that added and removed notifications reach their callbacks. */
@@ -74,8 +79,8 @@ public class MicrometerNotificationHandlerTest {
         handler.handleNotification(new Notification("resource-added", PathAddress.pathAddress("subsystem", "test"), "added"));
         handler.handleNotification(new Notification("resource-removed", PathAddress.pathAddress("subsystem", "test"), "removed"));
 
-        assertEquals("Added address should be dispatched", PathAddress.pathAddress("subsystem", "test"), added.get());
-        assertEquals("Removed address should be dispatched", PathAddress.pathAddress("subsystem", "test"), removed.get());
+        assertEquals(PathAddress.pathAddress("subsystem", "test"), added.get(), "Added address should be dispatched");
+        assertEquals(PathAddress.pathAddress("subsystem", "test"), removed.get(), "Removed address should be dispatched");
     }
 
     /** Captures one notification registration for test assertions. */

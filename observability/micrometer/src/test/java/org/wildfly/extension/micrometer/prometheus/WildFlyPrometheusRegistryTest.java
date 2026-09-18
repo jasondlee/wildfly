@@ -4,9 +4,9 @@
  */
 package org.wildfly.extension.micrometer.prometheus;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
 import java.util.Properties;
@@ -29,7 +29,7 @@ import org.jboss.as.controller.client.OperationResponse;
 import org.jboss.as.controller.client.helpers.MeasurementUnit;
 import org.jboss.as.controller.descriptions.ModelDescriptionConstants;
 import org.jboss.dmr.ModelNode;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 import org.wildfly.extension.micrometer.metrics.MetricMetadata;
 import org.wildfly.extension.micrometer.metrics.WildFlyMetric;
 import org.wildfly.extension.micrometer.metrics.WildFlyMetricMetadata;
@@ -58,10 +58,9 @@ public class WildFlyPrometheusRegistryTest {
 
             String scrape = registry.scrape();
 
-            assertTrue("The authorized JMS queue series must remain visible",
-                    scrape.contains("name=\"" + ALLOWED_QUEUE + "\""));
-            assertFalse("The denied JMS queue series and its name label must be omitted",
-                    scrape.contains(DENIED_QUEUE));
+            assertTrue(scrape.contains("name=\"" + ALLOWED_QUEUE + "\""),
+                    "The authorized JMS queue series must remain visible");
+            assertFalse(scrape.contains(DENIED_QUEUE), "The denied JMS queue series and its name label must be omitted");
         }
     }
 
@@ -102,8 +101,8 @@ public class WildFlyPrometheusRegistryTest {
                                 Labels.of(List.of("type", "name", "deployment", "subdeployment", "app"),
                                         List.of("jms-queue", DENIED_QUEUE, "", "", "wildfly")), null))));
 
-        assertEquals("The denied snapshot must be omitted after Prometheus name sanitization", 0,
-                     WildFlyPrometheusRegistry.filterDeniedSeries(snapshots, Set.of(deniedMeter)).size());
+        assertEquals(0, WildFlyPrometheusRegistry.filterDeniedSeries(snapshots, Set.of(deniedMeter)).size(),
+                "The denied snapshot must be omitted after Prometheus name sanitization");
     }
 
     /** Verifies denied-series filtering for one metric family while retaining the authorized series. */
@@ -117,10 +116,8 @@ public class WildFlyPrometheusRegistryTest {
 
             String scrape = registry.scrape();
 
-            assertTrue("The authorized series must remain visible",
-                    scrape.contains("name=\"" + ALLOWED_QUEUE + "\""));
-            assertFalse("The denied series and its name label must be omitted",
-                    scrape.contains(DENIED_QUEUE));
+            assertTrue(scrape.contains("name=\"" + ALLOWED_QUEUE + "\""), "The authorized series must remain visible");
+            assertFalse(scrape.contains(DENIED_QUEUE), "The denied series and its name label must be omitted");
         }
     }
 
@@ -132,8 +129,8 @@ public class WildFlyPrometheusRegistryTest {
 
             String scrape = registry.scrape();
 
-            assertTrue("The configured exporter must include counter creation timestamps",
-                    scrape.contains("configured_counter_created"));
+            assertTrue(scrape.contains("configured_counter_created"),
+                    "The configured exporter must include counter creation timestamps");
         }
     }
 

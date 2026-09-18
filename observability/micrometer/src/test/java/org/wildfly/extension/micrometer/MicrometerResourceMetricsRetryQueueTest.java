@@ -4,8 +4,9 @@
  */
 package org.wildfly.extension.micrometer;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.Duration;
 import java.util.ArrayDeque;
@@ -22,7 +23,7 @@ import java.util.concurrent.atomic.AtomicLong;
 
 import org.jboss.as.controller.PathAddress;
 import org.jboss.as.test.shared.TimeoutUtil;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 /** Verifies retry-queue coalescing, cancellation, ordering, and generations. */
 public class MicrometerResourceMetricsRetryQueueTest {
@@ -45,9 +46,9 @@ public class MicrometerResourceMetricsRetryQueueTest {
 
             queue.add(address);
             queue.add(address);
-            assertTrue("Address was not processed", processed.await(TIMEOUT.toMillis(), TimeUnit.MILLISECONDS));
+            assertTrue(processed.await(TIMEOUT.toMillis(), TimeUnit.MILLISECONDS), "Address was not processed");
 
-            assertEquals("Duplicate address should be processed once", 1, calls.get());
+            assertEquals(1, calls.get(), "Duplicate address should be processed once");
             queue.stop();
         } finally {
             executor.shutdownNow();
@@ -79,12 +80,12 @@ public class MicrometerResourceMetricsRetryQueueTest {
             }, (pending, attempts) -> { });
 
             queue.add(blocker);
-            assertTrue("Blocker work did not start", started.await(TIMEOUT.toMillis(), TimeUnit.MILLISECONDS));
+            assertTrue(started.await(TIMEOUT.toMillis(), TimeUnit.MILLISECONDS), "Blocker work did not start");
             queue.add(address);
             queue.remove(address);
             release.countDown();
 
-            assertTrue("Removed address should not be processed", !processed.await(SHORT_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS));
+            assertFalse(processed.await(SHORT_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS), "Removed address should not be processed");
             queue.stop();
         } finally {
             executor.shutdownNow();
@@ -121,9 +122,9 @@ public class MicrometerResourceMetricsRetryQueueTest {
         queue.add(first);
         queue.add(second);
 
-        assertEquals("One drain task should be waiting", 1, submittedTasks.size());
+        assertEquals(1, submittedTasks.size(), "One drain task should be waiting");
         submittedTasks.remove().run();
-        assertEquals("A failed address should be retried after other queued work", List.of(first, second, first), attempts);
+        assertEquals(List.of(first, second, first), attempts, "A failed address should be retried after other queued work");
         queue.stop();
     }
 
@@ -156,13 +157,13 @@ public class MicrometerResourceMetricsRetryQueueTest {
             }, (pending, attempts) -> { });
 
             queue.add(address);
-            assertTrue("First generation did not start", firstAttempt.await(TIMEOUT.toMillis(), TimeUnit.MILLISECONDS));
+            assertTrue(firstAttempt.await(TIMEOUT.toMillis(), TimeUnit.MILLISECONDS), "First generation did not start");
             queue.remove(address);
             queue.add(address);
             release.countDown();
 
-            assertTrue("Second generation did not start", secondAttempt.await(TIMEOUT.toMillis(), TimeUnit.MILLISECONDS));
-            assertTrue("Re-added address should use a new generation", firstGeneration.get() != secondGeneration.get());
+            assertTrue(secondAttempt.await(TIMEOUT.toMillis(), TimeUnit.MILLISECONDS), "Second generation did not start");
+            assertTrue(firstGeneration.get() != secondGeneration.get(), "Re-added address should use a new generation");
             queue.stop();
         } finally {
             executor.shutdownNow();
@@ -194,12 +195,12 @@ public class MicrometerResourceMetricsRetryQueueTest {
             }, (pending, attempts) -> { });
 
             queue.add(parent);
-            assertTrue("Parent work did not start", parentStarted.await(TIMEOUT.toMillis(), TimeUnit.MILLISECONDS));
+            assertTrue(parentStarted.await(TIMEOUT.toMillis(), TimeUnit.MILLISECONDS), "Parent work did not start");
             queue.add(child);
             queue.remove(parent);
             releaseParent.countDown();
 
-            assertTrue("Removed descendant should not be processed", !childProcessed.await(SHORT_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS));
+            assertFalse(childProcessed.await(SHORT_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS), "Removed descendant should not be processed");
             queue.stop();
         } finally {
             executor.shutdownNow();

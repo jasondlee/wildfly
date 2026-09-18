@@ -4,15 +4,15 @@
  */
 package org.wildfly.extension.micrometer.metrics;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.Set;
 
 import io.micrometer.core.instrument.Meter;
 import io.micrometer.core.instrument.Tags;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 /** Verifies the thread-local lifecycle of caller-scoped metric scrape contexts. */
 public class MetricScrapeContextTest {
@@ -43,13 +43,7 @@ public class MetricScrapeContextTest {
         Meter.Id innerMeter = meter("inner");
 
         try {
-            outer.close();
-            fail("Closing a non-current scrape context must fail");
-        } catch (IllegalStateException expected) {
-            // The active inner context must remain usable after the rejected close.
-        }
-
-        try {
+            assertThrows(IllegalStateException.class, outer::close, "Closing a non-current scrape context must fail");
             MetricScrapeContext.deny(innerMeter);
             assertEquals(Set.of(innerMeter), inner.deniedMeters());
         } finally {

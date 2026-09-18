@@ -20,6 +20,7 @@ import org.jboss.as.version.Stability;
 import org.jboss.staxmapper.IntVersion;
 import org.wildfly.extension.micrometer.otlp.OtlpRegistryDefinitionRegistrar;
 import org.wildfly.extension.micrometer.prometheus.PrometheusRegistryDefinitionRegistrar;
+import org.wildfly.extension.observability.shared.FilterDefinitionRegistrar;
 
 public enum MicrometerSubsystemSchema implements PersistentSubsystemSchema<MicrometerSubsystemSchema> {
     VERSION_1_0(1, 0, Stability.DEFAULT), // WildFly 28
@@ -34,7 +35,7 @@ public enum MicrometerSubsystemSchema implements PersistentSubsystemSchema<Micro
 
     MicrometerSubsystemSchema(int major, int minor, Stability stability) {
         this.namespace = SubsystemSchema.createSubsystemURN(MicrometerConfigurationConstants.NAME, stability,
-            new IntVersion(major, minor));
+                new IntVersion(major, minor));
     }
 
     @Override
@@ -44,21 +45,28 @@ public enum MicrometerSubsystemSchema implements PersistentSubsystemSchema<Micro
 
 
     /**
-     * Builds the XML description for this namespace, including only elements published in its schema.
+     * Builds the XML description for this namespace using the elements and attributes its schema supports.
      *
      * @return the XML description for this schema version
      */
     @Override
     public PersistentResourceXMLDescription getXMLDescription() {
         PersistentResourceXMLDescription.Factory factory = factory(this);
-        PersistentResourceXMLDescription.Builder builder =
-            factory.builder(MicrometerSubsystemRegistrar.SUBSYSTEM_PATH)
-                .addChild(factory.builder(OtlpRegistryDefinitionRegistrar.PATH)
-                    .addAttributes(OtlpRegistryDefinitionRegistrar.ATTRIBUTES.stream())
-                    .setXmlElementName(OTLP_REGISTRY)
-                    .build());
+        PersistentResourceXMLDescription.Builder builder = factory.builder(MicrometerSubsystemRegistrar.SUBSYSTEM_PATH)
+                .addAttribute(MicrometerSubsystemRegistrar.EXPOSED_SUBSYSTEMS);
 
-        builder.addAttributes(MicrometerSubsystemRegistrar.ATTRIBUTES.stream());
+        if (this.since(VERSION_3_0_COMMUNITY)) {
+            builder.addAttribute(MicrometerSubsystemRegistrar.SYSTEM_METRICS)
+                .addChild(factory.builder(FilterDefinitionRegistrar.RESOURCE_REGISTRATION)
+                    .addAttributes(FilterDefinitionRegistrar.ATTRIBUTES.stream())
+                    .setXmlWrapperElement("filters")
+                    .build());
+        }
+
+        builder.addChild(factory.builder(OtlpRegistryDefinitionRegistrar.PATH)
+            .addAttributes(OtlpRegistryDefinitionRegistrar.ATTRIBUTES.stream())
+            .setXmlElementName(OTLP_REGISTRY)
+            .build());
         if (this.since(VERSION_2_0_COMMUNITY)) {
             builder.addChild(factory.builder(RESOURCE_REGISTRATION)
                 .addAttributes(PrometheusRegistryDefinitionRegistrar.ATTRIBUTES.stream())

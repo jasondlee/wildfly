@@ -5,10 +5,10 @@
 
 package org.wildfly.extension.microprofile.telemetry;
 
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.jboss.as.server.deployment.Phase;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 /** Verifies MicroProfile Telemetry runs after the OpenTelemetry deployment processor. */
 public class MicroProfileTelemetryDeploymentOrderTestCase {
@@ -16,7 +16,7 @@ public class MicroProfileTelemetryDeploymentOrderTestCase {
     /** Verifies configuration production occurs after OpenTelemetry deployment setup. */
     @Test
     public void testDeploymentProcessorRunsAfterOpenTelemetry() {
-        assertTrue("MicroProfile Telemetry must run after OpenTelemetry",
-                Phase.POST_MODULE_MICROPROFILE_TELEMETRY > Phase.POST_MODULE_OPENTELEMETRY);
+        assertTrue(Phase.POST_MODULE_MICROPROFILE_TELEMETRY > Phase.POST_MODULE_OPENTELEMETRY,
+                "MicroProfile Telemetry must run after OpenTelemetry");
     }
 }

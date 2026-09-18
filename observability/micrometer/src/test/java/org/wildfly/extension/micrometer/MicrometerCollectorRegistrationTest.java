@@ -11,7 +11,7 @@ import static org.jboss.as.controller.descriptions.ModelDescriptionConstants.RES
 import static org.jboss.as.controller.descriptions.ModelDescriptionConstants.RESOURCE_REMOVED_NOTIFICATION;
 import static org.jboss.as.controller.descriptions.ModelDescriptionConstants.RESULT;
 import static org.jboss.as.controller.descriptions.ModelDescriptionConstants.SUCCESS;
-import static org.junit.Assert.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import java.beans.PropertyChangeListener;
 import java.util.ArrayDeque;
@@ -37,7 +37,7 @@ import org.jboss.as.controller.registry.ManagementResourceRegistration;
 import org.jboss.as.controller.registry.Resource;
 import org.jboss.dmr.ModelNode;
 import org.jboss.dmr.ModelType;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 import org.wildfly.extension.micrometer.metrics.MetricMetadata;
 import org.wildfly.extension.micrometer.metrics.WildFlyMetric;
 import org.wildfly.extension.micrometer.registry.WildFlyCompositeRegistry;
@@ -52,17 +52,16 @@ public class MicrometerCollectorRegistrationTest {
     public void ignoresPreviouslyWalkedResourceUntilItIsRemoved() {
         try (TestSetup setup = new TestSetup(true)) {
             setup.notifyAdded();
-            assertEquals("A late notification must not queue a previously walked resource", 0,
-                    setup.submittedTasks.size());
-            assertEquals("A late notification must not register the same meter again", setup.initialRegistrations,
-                    setup.registry.registrations);
+            assertEquals(0, setup.submittedTasks.size(), "A late notification must not queue a previously walked resource");
+            assertEquals(setup.initialRegistrations, setup.registry.registrations,
+                    "A late notification must not register the same meter again");
 
             setup.removeResource();
             setup.addResource();
-            assertEquals("A removed and re-added resource must be queued", 1, setup.submittedTasks.size());
+            assertEquals(1, setup.submittedTasks.size(), "A removed and re-added resource must be queued");
             setup.submittedTasks.remove().run();
-            assertEquals("A removed and re-added resource must be collected", setup.initialRegistrations + 1,
-                    setup.registry.registrations);
+            assertEquals(setup.initialRegistrations + 1, setup.registry.registrations,
+                    "A removed and re-added resource must be collected");
         }
     }
 
@@ -72,11 +71,11 @@ public class MicrometerCollectorRegistrationTest {
         try (TestSetup setup = new TestSetup(false)) {
             setup.client.failNextRead();
             setup.addResource();
-            assertEquals("A new resource must schedule retry work", 1, setup.submittedTasks.size());
+            assertEquals(1, setup.submittedTasks.size(), "A new resource must schedule retry work");
             setup.submittedTasks.remove().run();
-            assertEquals("A failed resource read must be retried", 2, setup.client.reads);
-            assertEquals("The retry must register the new resource meter", setup.initialRegistrations + 1,
-                    setup.registry.registrations);
+            assertEquals(2, setup.client.reads, "A failed resource read must be retried");
+            assertEquals(setup.initialRegistrations + 1, setup.registry.registrations,
+                    "The retry must register the new resource meter");
         }
     }
 

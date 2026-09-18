@@ -4,27 +4,18 @@
  */
 package org.wildfly.extension.micrometer.prometheus;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Map;
 
-import org.junit.Assert;
-import org.junit.Test;
-import org.junit.runner.RunWith;
-import org.junit.runners.Parameterized;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 
-@RunWith(value = Parameterized.class)
 public class MediaTypeParsingTest {
 
-    private final String mediaTypeString;
-    private final MediaType expectedMediaType;
-
-    public MediaTypeParsingTest(String mediaTypeString, MediaType expectedMediaType) {
-        this.mediaTypeString = mediaTypeString;
-        this.expectedMediaType = expectedMediaType;
-    }
-
-    @Parameterized.Parameters
+    /** Supplies the scrape media type strings and their expected parsed values. */
     public static Collection<Object[]> data() {
         return Arrays.asList(new Object[][] { { "", new MediaType("*", "*", Map.of("q", "1.0")) },
                 { "text/plain; version=0.0.4; charset=utf-8",
@@ -37,10 +28,12 @@ public class MediaTypeParsingTest {
                         new MediaType("application", "vnd.google.protobuf", Map.of("proto", "io.prometheus.client.MetricFamily", "encoding", "delimited", "q", "0.8")) } });
     }
 
-    @Test
-    public void testParsing() {
+    /** Verifies that parsing a media type preserves its parameters and default quality. */
+    @ParameterizedTest
+    @MethodSource("data")
+    public void testParsing(String mediaTypeString, MediaType expectedMediaType) {
         MediaType parsedMediaType = MediaType.parse(mediaTypeString);
-        Assert.assertEquals(expectedMediaType, parsedMediaType);
+        assertEquals(expectedMediaType, parsedMediaType);
     }
 
 }

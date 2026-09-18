@@ -4,7 +4,7 @@
  */
 package org.wildfly.extension.opentelemetry;
 
-import static org.junit.Assert.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import java.util.Collection;
 import java.util.concurrent.atomic.AtomicLong;
@@ -18,7 +18,7 @@ import io.opentelemetry.sdk.metrics.data.AggregationTemporality;
 import io.opentelemetry.sdk.metrics.data.LongPointData;
 import io.opentelemetry.sdk.metrics.data.MetricData;
 import io.opentelemetry.sdk.metrics.data.SumData;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 /** Verifies that deployment metric collection preserves temporality required by each instrument. */
 public class DeploymentMetricReaderTestCase {
@@ -64,7 +64,7 @@ public class DeploymentMetricReaderTestCase {
         MetricData metric = metrics.stream().filter(candidate -> name.equals(candidate.getName()))
                 .findFirst().orElseThrow();
         SumData<LongPointData> sum = metric.getLongSumData();
-        assertEquals(name, temporality, sum.getAggregationTemporality());
-        assertEquals(name, value, sum.getPoints().iterator().next().getValue());
+        assertEquals(temporality, sum.getAggregationTemporality(), name);
+        assertEquals(value, sum.getPoints().iterator().next().getValue(), name);
     }
 }

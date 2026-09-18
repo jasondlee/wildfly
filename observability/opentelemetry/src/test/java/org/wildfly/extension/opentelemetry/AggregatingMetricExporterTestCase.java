@@ -5,8 +5,8 @@
 
 package org.wildfly.extension.opentelemetry;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.mock;
@@ -23,7 +23,7 @@ import io.opentelemetry.sdk.metrics.InstrumentType;
 import io.opentelemetry.sdk.metrics.data.AggregationTemporality;
 import io.opentelemetry.sdk.metrics.data.MetricData;
 import io.opentelemetry.sdk.metrics.export.MetricExporter;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 /**
  * Unit tests for {@link AggregatingMetricExporter}.
@@ -49,7 +49,7 @@ public class AggregatingMetricExporterTestCase {
 
         CompletableResultCode result = exporter.export(List.of(serverMetric));
 
-        assertTrue("Aggregated export of server and deployment metrics should succeed", result.isSuccess());
+        assertTrue(result.isSuccess(), "Aggregated export of server and deployment metrics should succeed");
         verify(mockDownstream).export(argThat(metrics -> metrics.size() == 3
                 && metrics.containsAll(List.of(serverMetric, deploymentMetric1, deploymentMetric2))));
     }
@@ -66,7 +66,7 @@ public class AggregatingMetricExporterTestCase {
         MetricData serverMetric = mock(MetricData.class);
         CompletableResultCode result = exporter.export(List.of(serverMetric));
 
-        assertTrue("Export should succeed with no deployment readers", result.isSuccess());
+        assertTrue(result.isSuccess(), "Export should succeed with no deployment readers");
         verify(mockDownstream).export(argThat(metrics -> metrics.equals(List.of(serverMetric))));
     }
 
@@ -81,7 +81,7 @@ public class AggregatingMetricExporterTestCase {
             mockDownstream, HashMap::new);
 
         AggregationTemporality temporality = exporter.getAggregationTemporality(InstrumentType.COUNTER);
-        assertEquals("Should delegate to downstream", AggregationTemporality.CUMULATIVE, temporality);
+        assertEquals(AggregationTemporality.CUMULATIVE, temporality, "Should delegate to downstream");
     }
 
     /** Verifies flush requests are delegated to the downstream exporter. */
@@ -94,7 +94,7 @@ public class AggregatingMetricExporterTestCase {
             mockDownstream, HashMap::new);
 
         CompletableResultCode result = exporter.flush();
-        assertTrue("Flush should succeed when delegated to the downstream exporter", result.isSuccess());
+        assertTrue(result.isSuccess(), "Flush should succeed when delegated to the downstream exporter");
         verify(mockDownstream).flush();
     }
 
@@ -108,7 +108,7 @@ public class AggregatingMetricExporterTestCase {
             mockDownstream, HashMap::new);
 
         CompletableResultCode result = exporter.shutdown();
-        assertTrue("Shutdown should succeed when delegated to the downstream exporter", result.isSuccess());
+        assertTrue(result.isSuccess(), "Shutdown should succeed when delegated to the downstream exporter");
         verify(mockDownstream).shutdown();
     }
 
@@ -137,7 +137,7 @@ public class AggregatingMetricExporterTestCase {
         CompletableResultCode result = exporter.export(List.of(serverMetric));
 
         // Export should still succeed even if one reader fails
-        assertTrue("Export should succeed despite reader exception", result.isSuccess());
+        assertTrue(result.isSuccess(), "Export should succeed despite reader exception");
         verify(mockDownstream).export(any());
     }
 }

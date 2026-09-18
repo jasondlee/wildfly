@@ -5,8 +5,8 @@
 
 package org.wildfly.extension.opentelemetry;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
 import java.util.Collection;
@@ -25,7 +25,7 @@ import io.opentelemetry.sdk.logs.data.LogRecordData;
 import io.opentelemetry.sdk.logs.export.LogRecordExporter;
 import io.opentelemetry.sdk.logs.export.SimpleLogRecordProcessor;
 import io.opentelemetry.sdk.resources.Resource;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 /** Unit tests for class-loader-aware OpenTelemetry log routing. */
 public class RoutingOpenTelemetryLogHandlerTestCase {
@@ -47,10 +47,9 @@ public class RoutingOpenTelemetryLogHandlerTestCase {
             Thread.currentThread().setContextClassLoader(deploymentClassLoader);
             handler.publish(new LogRecord(Level.INFO, "deployment log"));
 
-            assertTrue("Deployment log must not reach the server exporter", serverExporter.records.isEmpty());
-            assertEquals("Deployment log must be routed to the deployment logger provider",
-                    "deployment",
-                    deploymentExporter.records.get(0).getResource().getAttribute(SERVICE_NAME));
+            assertTrue(serverExporter.records.isEmpty(), "Deployment log must not reach the server exporter");
+            assertEquals("deployment", deploymentExporter.records.get(0).getResource().getAttribute(SERVICE_NAME),
+                    "Deployment log must be routed to the deployment logger provider");
         } finally {
             Thread.currentThread().setContextClassLoader(originalClassLoader);
             handler.close();
@@ -77,10 +76,9 @@ public class RoutingOpenTelemetryLogHandlerTestCase {
             record.setSourceClassName(RoutingOpenTelemetryLogHandlerTestCase.class.getName());
             handler.publish(record);
 
-            assertTrue("Deployment log must not reach the server exporter", serverExporter.records.isEmpty());
-            assertEquals("Deployment log must be routed using its source class",
-                    "deployment",
-                    deploymentExporter.records.get(0).getResource().getAttribute(SERVICE_NAME));
+            assertTrue(serverExporter.records.isEmpty(), "Deployment log must not reach the server exporter");
+            assertEquals("deployment", deploymentExporter.records.get(0).getResource().getAttribute(SERVICE_NAME),
+                    "Deployment log must be routed using its source class");
         } finally {
             Thread.currentThread().setContextClassLoader(originalClassLoader);
             handler.close();
@@ -119,16 +117,16 @@ public class RoutingOpenTelemetryLogHandlerTestCase {
             handler.publish(record);
             handler.publish(record);
 
-            assertEquals("A cached miss must skip repeated class loading", 1, lookups.get());
-            assertEquals("Both unmatched records must reach the server", 2, serverExporter.records.size());
+            assertEquals(1, lookups.get(), "A cached miss must skip repeated class loading");
+            assertEquals(2, serverExporter.records.size(), "Both unmatched records must reach the server");
 
             handler.register(RoutingOpenTelemetryLogHandlerTestCase.class.getClassLoader(),
                     openTelemetry(deploymentProvider));
             handler.publish(record);
 
-            assertEquals("The new deployment must receive the previously unmatched source", 1,
-                    deploymentExporter.records.size());
-            assertEquals("The new deployment record must not reach the server", 2, serverExporter.records.size());
+            assertEquals(1, deploymentExporter.records.size(),
+                    "The new deployment must receive the previously unmatched source");
+            assertEquals(2, serverExporter.records.size(), "The new deployment record must not reach the server");
         } finally {
             Thread.currentThread().setContextClassLoader(originalClassLoader);
             handler.close();
@@ -154,9 +152,9 @@ public class RoutingOpenTelemetryLogHandlerTestCase {
             Thread.currentThread().setContextClassLoader(deploymentClassLoader);
             handler.publish(new LogRecord(Level.INFO, "server log"));
 
-            assertTrue("Unregistered deployment must not receive logs", deploymentExporter.records.isEmpty());
-            assertEquals("After unregister, logs must fall back to the server logger provider",
-                    "server", serverExporter.records.get(0).getResource().getAttribute(SERVICE_NAME));
+            assertTrue(deploymentExporter.records.isEmpty(), "Unregistered deployment must not receive logs");
+            assertEquals("server", serverExporter.records.get(0).getResource().getAttribute(SERVICE_NAME),
+                    "After unregister, logs must fall back to the server logger provider");
         } finally {
             Thread.currentThread().setContextClassLoader(originalClassLoader);
             handler.close();

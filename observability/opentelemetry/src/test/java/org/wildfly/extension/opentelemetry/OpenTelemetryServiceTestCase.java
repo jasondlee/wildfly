@@ -5,12 +5,12 @@
 
 package org.wildfly.extension.opentelemetry;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertNotSame;
-import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.assertSame;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.mock;
@@ -57,7 +57,7 @@ import io.opentelemetry.sdk.trace.SpanProcessor;
 import io.opentelemetry.sdk.trace.export.SimpleSpanProcessor;
 import io.opentelemetry.sdk.trace.export.SpanExporter;
 import io.opentelemetry.sdk.trace.samplers.Sampler;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 import org.wildfly.extension.opentelemetry.api.WildFlyOpenTelemetryConfig;
 
 /**
@@ -79,11 +79,11 @@ public class OpenTelemetryServiceTestCase {
 
         try {
             Span span = tracer.spanBuilder("message receive").startSpan();
-            assertTrue("The cached tracer must use the deployment provider", span.isRecording());
+            assertTrue(span.isRecording(), "The cached tracer must use the deployment provider");
             span.end();
             Span secondSpan = tracer.spanBuilder("second message").startSpan();
             secondSpan.end();
-            assertEquals("The delegate tracer must be cached", 1, tracerProvider.tracerBuilderCalls);
+            assertEquals(1, tracerProvider.tracerBuilderCalls, "The delegate tracer must be cached");
         } finally {
             router.unregister(deploymentClassLoader);
             tracerProvider.close();
@@ -113,11 +113,11 @@ public class OpenTelemetryServiceTestCase {
             ClassLoader originalClassLoader = Thread.currentThread().getContextClassLoader();
             try {
                 Thread.currentThread().setContextClassLoader(firstClassLoader);
-                assertSame("The first owner's registration must be removed", fallbackMeterProvider,
-                        router.getMeterProvider());
+                assertSame(fallbackMeterProvider, router.getMeterProvider(),
+                        "The first owner's registration must be removed");
                 Thread.currentThread().setContextClassLoader(replacementClassLoader);
-                assertNotSame("A replacement owner's registration must remain", fallbackMeterProvider,
-                        router.getMeterProvider());
+                assertNotSame(fallbackMeterProvider, router.getMeterProvider(),
+                        "A replacement owner's registration must remain");
             } finally {
                 Thread.currentThread().setContextClassLoader(originalClassLoader);
             }
@@ -146,11 +146,11 @@ public class OpenTelemetryServiceTestCase {
         ExecutorService executor = Executors.newSingleThreadExecutor();
         try {
             Future<CompletableResultCode> cleanup = executor.submit(() -> exporter.exportDeployment(handle));
-            assertFalse("Cleanup must not wait for an in-flight export", cleanup.isDone());
+            assertFalse(cleanup.isDone(), "Cleanup must not wait for an in-flight export");
             downstream.periodicExport.succeed();
             CompletableResultCode finalExport = cleanup.get(1, TimeUnit.SECONDS);
-            assertSame("Cleanup should return the final export result", downstream.finalExport, finalExport);
-            assertFalse("Cleanup must not wait for the final export", finalExport.isDone());
+            assertSame(downstream.finalExport, finalExport, "Cleanup should return the final export result");
+            assertFalse(finalExport.isDone(), "Cleanup must not wait for the final export");
             downstream.finalExport.succeed();
         } finally {
             executor.shutdownNow();
@@ -178,9 +178,9 @@ public class OpenTelemetryServiceTestCase {
             processorField.setAccessible(true);
             Object processor = processorField.get(service);
 
-            assertNotNull("Deployment log batching must be initialized", processor);
-            assertSame("Deployment providers must share one batch processor", processor,
-                    processorField.get(service));
+            assertNotNull(processor, "Deployment log batching must be initialized");
+            assertSame(processor, processorField.get(service),
+                    "Deployment providers must share one batch processor");
             first.close();
             second.close();
         } finally {
@@ -196,7 +196,7 @@ public class OpenTelemetryServiceTestCase {
 
         Span span = tracerProvider.get("test").spanBuilder("not-recorded").startSpan();
 
-        assertFalse("Span should not be recording when the deployment sampler is alwaysOff", span.isRecording());
+        assertFalse(span.isRecording(), "Span should not be recording when the deployment sampler is alwaysOff");
         tracerProvider.close();
     }
 
@@ -224,7 +224,7 @@ public class OpenTelemetryServiceTestCase {
                 Resource.empty(), Sampler.alwaysOn(), List.of(spanProcessor));
 
         Span span = tracerProvider.get("test").spanBuilder("recorded").startSpan();
-        assertTrue("Span should be recording when the deployment sampler is alwaysOn", span.isRecording());
+        assertTrue(span.isRecording(), "Span should be recording when the deployment sampler is alwaysOn");
         span.end();
         tracerProvider.close();
 
@@ -257,15 +257,15 @@ public class OpenTelemetryServiceTestCase {
 
             unregister.get(1, TimeUnit.SECONDS);
             verify(downstream, times(2)).export(any());
-            assertFalse("Unregistration must remove the reader without waiting for export completion",
-                    readers.containsKey("deployment"));
+            assertFalse(readers.containsKey("deployment"),
+                    "Unregistration must remove the reader without waiting for export completion");
             periodicExport.succeed();
             finalExport.succeed();
         } finally {
             executor.shutdownNow();
         }
 
-        assertFalse("Reader must be removed before the final export has completed", readers.containsKey("deployment"));
+        assertFalse(readers.containsKey("deployment"), "Reader must be removed before the final export has completed");
         verify(downstream).export(argThat(metrics -> metrics.size() == 1 && metrics.contains(metric)));
     }
 
@@ -284,8 +284,8 @@ public class OpenTelemetryServiceTestCase {
 
         OpenTelemetryService.unregisterDeploymentMetricReader("deployment", oldHandle, readers, exporter);
 
-        assertSame("Stale undeployment must not remove the replacement reader",
-                replacementHandle, readers.get("deployment"));
+        assertSame(replacementHandle, readers.get("deployment"),
+                "Stale undeployment must not remove the replacement reader");
         verify(exporter, never()).exportDeployment(any());
     }
 
@@ -296,10 +296,10 @@ public class OpenTelemetryServiceTestCase {
                 "otel.service.name", "deployment-service",
                 "otel.resource.attributes", "custom.key=custom%20value"));
 
-        assertEquals("Configured service name should populate the service.name attribute",
-                "deployment-service", resource.getAttribute(AttributeKey.stringKey("service.name")));
-        assertEquals("Custom resource attribute value should be URL-decoded",
-                "custom value", resource.getAttribute(AttributeKey.stringKey("custom.key")));
+        assertEquals("deployment-service", resource.getAttribute(AttributeKey.stringKey("service.name")),
+                "Configured service name should populate the service.name attribute");
+        assertEquals("custom value", resource.getAttribute(AttributeKey.stringKey("custom.key")),
+                "Custom resource attribute value should be URL-decoded");
     }
 
     /** Verifies custom deployment attributes survive all resource merges. */
@@ -314,14 +314,14 @@ public class OpenTelemetryServiceTestCase {
         Resource resource = OpenTelemetryService.createDeploymentResource(
                 serverResource, "configured-service", "deployment.war", "default-service", deploymentResource);
 
-        assertEquals("Server resource attributes should be preserved through the merge",
-                "server", resource.getAttribute(AttributeKey.stringKey("server.key")));
-        assertEquals("Deployment attribute should take precedence over the server value",
-                "deployment", resource.getAttribute(AttributeKey.stringKey("custom.key")));
-        assertEquals("Deployment service.name should override the server value",
-                "deployment-service", resource.getAttribute(AttributeKey.stringKey("service.name")));
-        assertEquals("deployment.name should be derived from the deployment unit name",
-                "deployment.war", resource.getAttribute(AttributeKey.stringKey("deployment.name")));
+        assertEquals("server", resource.getAttribute(AttributeKey.stringKey("server.key")),
+                "Server resource attributes should be preserved through the merge");
+        assertEquals("deployment", resource.getAttribute(AttributeKey.stringKey("custom.key")),
+                "Deployment attribute should take precedence over the server value");
+        assertEquals("deployment-service", resource.getAttribute(AttributeKey.stringKey("service.name")),
+                "Deployment service.name should override the server value");
+        assertEquals("deployment.war", resource.getAttribute(AttributeKey.stringKey("deployment.name")),
+                "deployment.name should be derived from the deployment unit name");
     }
 
     /** Supplies controllable export results for lifecycle timing tests. */

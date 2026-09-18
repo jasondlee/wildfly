@@ -4,8 +4,8 @@
  */
 package org.wildfly.extension.micrometer;
 
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.beans.PropertyChangeListener;
 import java.lang.reflect.Field;
@@ -28,7 +28,7 @@ import org.jboss.as.controller.client.OperationResponse;
 import org.jboss.as.controller.registry.ImmutableManagementResourceRegistration;
 import org.jboss.as.test.shared.TimeoutUtil;
 import org.jboss.dmr.ModelNode;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 import org.wildfly.extension.micrometer.metrics.MetricRegistration;
 import org.wildfly.extension.micrometer.registry.WildFlyCompositeRegistry;
 
@@ -49,25 +49,21 @@ public class MicrometerServiceShutdownTest {
         queue.add(PathAddress.pathAddress("subsystem", "test"));
         Thread worker = new Thread(submittedTask.get()::run);
         worker.start();
-        assertTrue("Discovery operation did not start", discoveryClient.started.await(
-                TimeoutUtil.adjust(Duration.ofSeconds(TIMEOUT_SECONDS)).getSeconds(), TimeUnit.SECONDS));
+        assertTrue(discoveryClient.started.await(TimeoutUtil.adjust(Duration.ofSeconds(TIMEOUT_SECONDS)).getSeconds(),
+                TimeUnit.SECONDS), "Discovery operation did not start");
 
         Thread stopper = new Thread(service::stop);
         stopper.start();
-        assertFalse("Discovery client was closed while execute was active",
-                discoveryClient.closeAttempted.await(TimeoutUtil.adjust(Duration.ofSeconds(30)).toSeconds(),
-                        TimeUnit.SECONDS));
+        assertFalse(discoveryClient.closeAttempted.await(TimeoutUtil.adjust(Duration.ofSeconds(30)).toSeconds(),
+                TimeUnit.SECONDS), "Discovery client was closed while execute was active");
 
         discoveryClient.release.countDown();
         stopper.join(TimeUnit.SECONDS.toMillis(TIMEOUT_SECONDS));
         worker.join(TimeUnit.SECONDS.toMillis(TIMEOUT_SECONDS));
 
-        assertFalse("Discovery client was closed while execute was active",
-                discoveryClient.closedDuringExecute.get());
-        assertTrue("Discovery client was not closed",
-                   discoveryClient.closeAttempted.await(
-                           TimeoutUtil.adjust(Duration.ofSeconds(TIMEOUT_SECONDS))
-                                      .getSeconds(), TimeUnit.SECONDS));
+        assertFalse(discoveryClient.closedDuringExecute.get(), "Discovery client was closed while execute was active");
+        assertTrue(discoveryClient.closeAttempted.await(TimeoutUtil.adjust(Duration.ofSeconds(TIMEOUT_SECONDS)).getSeconds(),
+                TimeUnit.SECONDS), "Discovery client was not closed");
     }
 
     /** Creates a Micrometer service with a captured retry worker for the shutdown test. */

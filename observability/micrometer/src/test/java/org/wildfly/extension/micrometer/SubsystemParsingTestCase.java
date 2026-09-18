@@ -5,29 +5,28 @@
 
 package org.wildfly.extension.micrometer;
 
-import java.util.EnumSet;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import javax.xml.stream.XMLStreamException;
 
 import org.jboss.as.subsystem.test.AbstractSubsystemSchemaTest;
-import org.junit.Assert;
-import org.junit.Test;
-import org.junit.runner.RunWith;
-import org.junit.runners.Parameterized;
-import org.junit.runners.Parameterized.Parameters;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedClass;
+import org.junit.jupiter.params.provider.EnumSource;
 
 /**
  * Verifies parsing against each Micrometer subsystem namespace.
  *
  * @author <a href="jasondlee@redhat.com">Jason Lee</a>
  */
-@RunWith(Parameterized.class)
+@ParameterizedClass
+@EnumSource(MicrometerSubsystemSchema.class)
 public class SubsystemParsingTestCase extends AbstractSubsystemSchemaTest<MicrometerSubsystemSchema> {
     private final MicrometerSubsystemSchema schema;
-
-    @Parameters
-    public static Iterable<MicrometerSubsystemSchema> parameters() {
-        return EnumSet.allOf(MicrometerSubsystemSchema.class);
-    }
 
     /**
      * Creates the parser test for the given namespace.
@@ -37,6 +36,34 @@ public class SubsystemParsingTestCase extends AbstractSubsystemSchemaTest<Microm
     public SubsystemParsingTestCase(MicrometerSubsystemSchema schema) {
         super(MicrometerConfigurationConstants.NAME, new MicrometerExtension(), schema, MicrometerSubsystemSchema.CURRENT);
         this.schema = schema;
+    }
+
+    /** Sets up the WildFly Core parser for each Jupiter test. */
+    @Override
+    @BeforeEach
+    public void initializeParser() throws Exception {
+        super.initializeParser();
+    }
+
+    /** Releases the WildFly Core parser and services after each Jupiter test. */
+    @Override
+    @AfterEach
+    public void cleanup() throws Exception {
+        super.cleanup();
+    }
+
+    /** Runs the inherited subsystem round-trip test for the selected namespace. */
+    @Override
+    @Test
+    public void testSubsystem() throws Exception {
+        super.testSubsystem();
+    }
+
+    /** Validates the XML fixture against the selected schema. */
+    @Override
+    @Test
+    public void testSchema() throws Exception {
+        super.testSchema();
     }
 
     /**
@@ -49,10 +76,10 @@ public class SubsystemParsingTestCase extends AbstractSubsystemSchemaTest<Microm
         String xml = String.format("<subsystem xmlns=\"%s\"><otlp-registry/><prometheus-registry/></subsystem>",
                 this.schema.getNamespace().getUri());
         if (this.schema.since(MicrometerSubsystemSchema.VERSION_2_0_COMMUNITY)) {
-            Assert.assertEquals(3, this.parse(xml).size());
+            assertEquals(3, this.parse(xml).size());
         } else {
-            XMLStreamException exception = Assert.assertThrows(XMLStreamException.class, () -> this.parse(xml));
-            Assert.assertTrue(exception.getMessage(), exception.getMessage().contains("prometheus-registry"));
+            XMLStreamException exception = assertThrows(XMLStreamException.class, () -> this.parse(xml));
+            assertTrue(exception.getMessage().contains("prometheus-registry"), exception::getMessage);
         }
     }
 }

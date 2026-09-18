@@ -4,29 +4,18 @@
  */
 package org.wildfly.extension.micrometer.prometheus;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Map;
 
-import org.junit.Assert;
-import org.junit.Test;
-import org.junit.runner.RunWith;
-import org.junit.runners.Parameterized;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 
-@RunWith(value = Parameterized.class)
 public class MediaTypeMatchingTest {
 
-    private final MediaType mediaType1;
-    private final MediaType mediaType2;
-    private final boolean expectedMatch;
-
-    public MediaTypeMatchingTest(MediaType mediaType1, MediaType mediaType2, boolean expectedMatch) {
-        this.mediaType1 = mediaType1;
-        this.mediaType2 = mediaType2;
-        this.expectedMatch = expectedMatch;
-    }
-
-    @Parameterized.Parameters
+    /** Supplies the media type pairs and their expected match results. */
     public static Collection<Object[]> data() {
         return Arrays.asList(new Object[][] {
                 { new MediaType("text", "plain", Map.of()), new MediaType("text", "plain", Map.of("q", "1.0")), true },
@@ -40,10 +29,12 @@ public class MediaTypeMatchingTest {
         });
     }
 
-    @Test
-    public void testMatching() {
+    /** Verifies how a media type matches the type and subtype of another media type. */
+    @ParameterizedTest
+    @MethodSource("data")
+    public void testMatching(MediaType mediaType1, MediaType mediaType2, boolean expectedMatch) {
         boolean matching = mediaType1.matches(mediaType2.type(), mediaType2.subtype());
-        Assert.assertEquals(expectedMatch, matching);
+        assertEquals(expectedMatch, matching);
     }
 
 }

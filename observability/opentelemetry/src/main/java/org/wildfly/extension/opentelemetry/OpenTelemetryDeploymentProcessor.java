@@ -308,6 +308,7 @@ public class OpenTelemetryDeploymentProcessor implements DeploymentUnitProcessor
                 .addPropertiesCustomizer(ignored -> properties)
                 .addResourceCustomizer((resource, ignored) ->
                         service.createDeploymentResource(deploymentName, defaultServiceName, resource))
+                .addMetricExporterCustomizer((exporter, ignored) -> service.filterMetricExporter(exporter))
                 .addMeterProviderCustomizer((builder, ignored) ->
                         reader == null ? builder : builder.registerMetricReader(reader))
                 .disableShutdownHook()

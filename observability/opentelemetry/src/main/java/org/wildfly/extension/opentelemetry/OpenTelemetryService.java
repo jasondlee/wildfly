@@ -36,6 +36,7 @@ import io.opentelemetry.sdk.logs.data.LogRecordData;
 import io.opentelemetry.sdk.logs.export.BatchLogRecordProcessor;
 import io.opentelemetry.sdk.logs.export.LogRecordExporter;
 import io.opentelemetry.sdk.metrics.SdkMeterProvider;
+import io.opentelemetry.sdk.metrics.export.MetricExporter;
 import io.opentelemetry.sdk.resources.Resource;
 import io.opentelemetry.sdk.trace.ReadWriteSpan;
 import io.opentelemetry.sdk.trace.ReadableSpan;
@@ -46,6 +47,8 @@ import io.opentelemetry.sdk.trace.samplers.Sampler;
 import io.opentelemetry.semconv.ServiceAttributes;
 import io.smallrye.opentelemetry.implementation.exporters.AbstractVertxExporterProvider;
 import io.vertx.core.Vertx;
+import org.wildfly.extension.observability.shared.FilterModel;
+import org.wildfly.extension.opentelemetry.api.FilteringMetricExporter;
 import org.wildfly.extension.opentelemetry.api.WildFlyOpenTelemetryConfig;
 import org.wildfly.security.manager.WildFlySecurityManager;
 
@@ -66,6 +69,7 @@ public final class OpenTelemetryService {
     private final OpenTelemetry openTelemetry;
     public final RoutingOpenTelemetry routingOpenTelemetry;
     private final String configuredServiceName;
+    private final List<FilterModel> metricFilters;
     private final ConcurrentHashMap<String, AggregatingMetricExporter.DeploymentMetricReaderHandle> deploymentMetricReaders;
     private final List<AutoCloseable> closeables = new ArrayList<>();
     private final List<SpanProcessor> spanProcessors = new ArrayList<>();
@@ -87,6 +91,7 @@ public final class OpenTelemetryService {
     OpenTelemetryService(WildFlyOpenTelemetryConfig config, Vertx vertx, boolean sharedVertx) {
         this.deploymentMetricReaders = new ConcurrentHashMap<>();
         this.configuredServiceName = config.properties().get(OTEL_SERVICE_NAME);
+        this.metricFilters = config.getFilters();
         this.routingOpenTelemetry = GLOBAL_ROUTER;
 
         // Register server-provided Vertx instance with SmallRye OpenTelemetry to make it
@@ -152,7 +157,7 @@ public final class OpenTelemetryService {
             })
             .addMetricExporterCustomizer((exporter, configProps) -> {
                 OTEL_LOGGER.debugf("Wrapping metric exporter with AggregatingMetricExporter");
-                this.metricExporter = new AggregatingMetricExporter(exporter, () -> deploymentMetricReaders);
+                this.metricExporter = new AggregatingMetricExporter(filterMetricExporter(exporter), () -> deploymentMetricReaders);
                 return metricExporter;
             })
             .addSamplerCustomizer((sampler, configProps) -> {
@@ -175,8 +180,20 @@ public final class OpenTelemetryService {
         // Register JVM runtime metrics (e.g. jvm.class.count) on the server SDK so publication begins as soon as the
         // subsystem starts, mirroring SmallRye's OpenTelemetryProducer. Tracked so shutdown() unregisters the observers.
         // Requires access to JVM management beans and to register a GC notification listener
-        closeables.add(doPrivilegedIfChecking(() -> RuntimeTelemetry.create(otel)));
+        if (config.exposeSystemMetrics()) {
+            closeables.add(doPrivilegedIfChecking(() -> RuntimeTelemetry.create(otel)));
+        }
         return otel;
+    }
+
+    /**
+     * Applies the same subsystem filters to server-managed and application-managed exporters.
+     *
+     * @param exporter the exporter selected by SDK configuration
+     * @return the exporter with any configured metric filters applied
+     */
+    MetricExporter filterMetricExporter(MetricExporter exporter) {
+        return metricFilters.isEmpty() ? exporter : new FilteringMetricExporter(exporter, metricFilters);
     }
 
     /**

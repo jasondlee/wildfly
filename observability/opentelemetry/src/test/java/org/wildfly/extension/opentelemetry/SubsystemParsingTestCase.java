@@ -7,9 +7,10 @@ package org.wildfly.extension.opentelemetry;
 
 import static org.jboss.as.controller.descriptions.ModelDescriptionConstants.ADD;
 import static org.jboss.as.controller.descriptions.ModelDescriptionConstants.OP;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.io.IOException;
-import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -18,41 +19,71 @@ import javax.xml.stream.XMLStreamException;
 import org.jboss.as.subsystem.test.AbstractSubsystemSchemaTest;
 import org.jboss.dmr.ModelNode;
 import org.jboss.dmr.ModelType;
-import org.junit.Assert;
-import org.junit.Test;
-import org.junit.runner.RunWith;
-import org.junit.runners.Parameterized;
-import org.junit.runners.Parameterized.Parameters;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedClass;
+import org.junit.jupiter.params.provider.EnumSource;
 
 
 /**
  * @author <a href="jasondlee@redhat.com">Jason Lee</a>
  */
-@RunWith(Parameterized.class)
+@ParameterizedClass
+@EnumSource(OpenTelemetrySubsystemSchema.class)
 public class SubsystemParsingTestCase extends AbstractSubsystemSchemaTest<OpenTelemetrySubsystemSchema> {
-    @Parameters
-    public static Iterable<OpenTelemetrySubsystemSchema> parameters() {
-        return EnumSet.allOf(OpenTelemetrySubsystemSchema.class);
-    }
 
+    /**
+     * Creates a parsing suite for a single OpenTelemetry schema version.
+     *
+     * @param schema the schema to validate and use for parsing
+     */
     public SubsystemParsingTestCase(OpenTelemetrySubsystemSchema schema) {
         super(OpenTelemetryConfigurationConstants.SUBSYSTEM_NAME, new OpenTelemetrySubsystemExtension(), schema,
                 OpenTelemetrySubsystemSchema.CURRENT);
     }
 
+    /** Runs the WildFly Core parser setup for each Jupiter test. */
+    @Override
+    @BeforeEach
+    public void initializeParser() throws Exception {
+        super.initializeParser();
+    }
+
+    /** Releases the WildFly Core parser and services after each Jupiter test. */
+    @Override
+    @AfterEach
+    public void cleanup() throws Exception {
+        super.cleanup();
+    }
+
+    /** Exercises the inherited subsystem round-trip test for each schema under Jupiter. */
+    @Override
+    @Test
+    public void testSubsystem() throws Exception {
+        super.testSubsystem();
+    }
+
+    /** Exercises the inherited XML validation test for each schema under Jupiter. */
+    @Override
+    @Test
+    public void testSchema() throws Exception {
+        super.testSchema();
+    }
+
     @Test
     public void testInvalidExporter() {
-        Assert.assertThrows(XMLStreamException.class, () -> this.parse(readResource("invalid-exporter.xml")));
+        assertThrows(XMLStreamException.class, () -> this.parse(readResource("invalid-exporter.xml")));
     }
 
     @Test
     public void testInvalidSampler() throws Exception {
-        Assert.assertThrows(XMLStreamException.class, () -> this.parse(readResource("invalid-sampler.xml")));
+        assertThrows(XMLStreamException.class, () -> this.parse(readResource("invalid-sampler.xml")));
     }
 
     @Test
     public void testInvalidSpanProcessor() throws Exception {
-        Assert.assertThrows(XMLStreamException.class, () -> this.parse(readResource("invalid-span-processor.xml")));
+        assertThrows(XMLStreamException.class, () -> this.parse(readResource("invalid-span-processor.xml")));
     }
 
     @Test
@@ -60,11 +91,11 @@ public class SubsystemParsingTestCase extends AbstractSubsystemSchemaTest<OpenTe
         String xml = readResource("expressions.xml");
         List<ModelNode> operations = this.parse(xml);
 
-        Assert.assertEquals(1, operations.size());
+        assertEquals(1, operations.size());
 
         //Check that each operation has the correct content
         ModelNode addSubsystem = operations.get(0);
-        Assert.assertEquals(ADD, addSubsystem.get(OP).asString());
+        assertEquals(ADD, addSubsystem.get(OP).asString());
         Map<String, String> values = new HashMap<>();
         values.put("service-name", "test-service");
         values.put("exporter-type", "otlp");
@@ -82,9 +113,9 @@ public class SubsystemParsingTestCase extends AbstractSubsystemSchemaTest<OpenTe
             String value = entry.getValue();
 
             ModelNode node = addSubsystem.get(key);
-            Assert.assertEquals(node.getType(), ModelType.EXPRESSION);
-            Assert.assertEquals("${test." + key + ":" + value + "}", node.asString());
-            Assert.assertEquals(value, node.asExpression().resolveString());
+            assertEquals(ModelType.EXPRESSION, node.getType());
+            assertEquals("${test." + key + ":" + value + "}", node.asString());
+            assertEquals(value, node.asExpression().resolveString());
         }
     }
 }

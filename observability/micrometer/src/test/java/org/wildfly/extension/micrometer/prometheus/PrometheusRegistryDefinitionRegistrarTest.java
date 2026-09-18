@@ -4,13 +4,13 @@
  */
 package org.wildfly.extension.micrometer.prometheus;
 
-import static org.junit.Assert.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 import java.net.URL;
 import java.net.URLClassLoader;
 import java.nio.file.Path;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 /** Verifies that Micrometer subsystem registration does not eagerly require the optional Prometheus module. */
 public class PrometheusRegistryDefinitionRegistrarTest {

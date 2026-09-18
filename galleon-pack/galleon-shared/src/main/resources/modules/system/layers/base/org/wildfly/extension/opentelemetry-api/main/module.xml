@@ -16,6 +16,8 @@
     </resources>
 
     <dependencies>
+        <module name="org.wildfly.extension.observability.shared"/>
+
         <module name="io.opentelemetry.api" />
         <module name="io.opentelemetry.context" />
         <module name="io.opentelemetry.exporter" />
