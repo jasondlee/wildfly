@@ -121,7 +121,7 @@ public class MicrometerCollectorRegistrationTest {
                     .build();
             service.start();
             initialRegistrations = registry.registrations;
-            service.collectRootResourceMetrics(root, registration);
+            service.beginMetricCollection(root, registration);
             handler = new MicrometerNotificationHandler(null, service::resourceAdded, service::resourceRemoved);
         }
 

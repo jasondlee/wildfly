@@ -70,11 +70,8 @@ public class MicrometerService {
     }
 
     public void start() {
-        registerSystemMetrics();
-        registerJmxMetrics();
-
         micrometerCollector = new MicrometerCollector(modelControllerClient, processStateNotifier, micrometerRegistry,
-                                                      micrometerConfig.getSubsystemFilter());
+            micrometerConfig.getSubsystemFilter());
     }
 
     public WildFlyCompositeRegistry getMicrometerRegistry() {
@@ -94,8 +91,11 @@ public class MicrometerService {
      * @param registration the root management resource registration
      * @return the registration that tracks metrics found in the initial resource tree
      */
-    public synchronized MetricRegistration collectRootResourceMetrics(Resource resource,
-                                                                      ImmutableManagementResourceRegistration registration) {
+    public synchronized MetricRegistration beginMetricCollection(Resource resource,
+                                                                 ImmutableManagementResourceRegistration registration) {
+        registerSystemMetrics();
+        registerJmxMetrics();
+
         modelRegistration = registration;
         modelMetrics = micrometerCollector.collectResourceMetrics(resource, registration, Function.identity());
         return modelMetrics;
