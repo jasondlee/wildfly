@@ -280,7 +280,7 @@ public class OpenTelemetryDeploymentProcessor implements DeploymentUnitProcessor
 
     /**
      * Builds the deployment SDK so application OpenTelemetry customizers are applied even when the server owns
-     * the signal exporters.
+     * the signal exporters. Both meter configurations feed local capture, as does deployment-owned tracing.
      *
      * @param config the effective deployment configuration
      * @param deploymentClassLoader the deployment class loader used for provider discovery
@@ -290,12 +290,12 @@ public class OpenTelemetryDeploymentProcessor implements DeploymentUnitProcessor
      * @param reader the reader for server-managed metrics, or {@code null} for application-owned metrics
      * @return the deployment-owned SDK
      */
-    private OpenTelemetrySdk createApplicationOpenTelemetry(DeploymentTelemetryConfig config,
-                                                             ClassLoader deploymentClassLoader,
-                                                             OpenTelemetryService service,
-                                                             String deploymentName,
-                                                             String defaultServiceName,
-                                                             DeploymentMetricReader reader) {
+    static OpenTelemetrySdk createApplicationOpenTelemetry(DeploymentTelemetryConfig config,
+                                                            ClassLoader deploymentClassLoader,
+                                                            OpenTelemetryService service,
+                                                            String deploymentName,
+                                                            String defaultServiceName,
+                                                            DeploymentMetricReader reader) {
         Map<String, String> properties = new HashMap<>(config.properties());
         for (Signal signal : Signal.values()) {
             if (!config.usesApplicationExporter(signal)) {
@@ -310,7 +310,9 @@ public class OpenTelemetryDeploymentProcessor implements DeploymentUnitProcessor
                         service.createDeploymentResource(deploymentName, defaultServiceName, resource))
                 .addMetricExporterCustomizer((exporter, ignored) -> service.filterMetricExporter(exporter))
                 .addMeterProviderCustomizer((builder, ignored) ->
-                        reader == null ? builder : builder.registerMetricReader(reader))
+                        service.registerLocalMetricReader(reader == null ? builder : builder.registerMetricReader(reader)))
+                .addTracerProviderCustomizer((builder, ignored) ->
+                        config.usesApplicationExporter(Signal.TRACES) ? service.registerLocalSpanProcessor(builder) : builder)
                 .disableShutdownHook()
                 .build()
                 .getOpenTelemetrySdk();

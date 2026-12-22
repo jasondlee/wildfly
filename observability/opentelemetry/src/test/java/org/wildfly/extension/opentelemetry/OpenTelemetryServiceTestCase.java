@@ -13,6 +13,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -23,6 +24,7 @@ import java.lang.reflect.Field;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -33,6 +35,7 @@ import io.opentelemetry.api.OpenTelemetry;
 import io.opentelemetry.api.common.AttributeKey;
 import io.opentelemetry.api.common.Attributes;
 import io.opentelemetry.api.logs.LoggerProvider;
+import io.opentelemetry.api.metrics.LongCounter;
 import io.opentelemetry.api.metrics.MeterProvider;
 import io.opentelemetry.api.trace.Span;
 import io.opentelemetry.api.trace.Tracer;
@@ -52,12 +55,16 @@ import io.opentelemetry.sdk.logs.SdkLoggerProvider;
 import io.opentelemetry.sdk.logs.data.LogRecordData;
 import io.opentelemetry.sdk.logs.export.LogRecordExporter;
 import io.opentelemetry.sdk.resources.Resource;
+import io.opentelemetry.sdk.trace.ReadableSpan;
 import io.opentelemetry.sdk.trace.SdkTracerProvider;
 import io.opentelemetry.sdk.trace.SpanProcessor;
 import io.opentelemetry.sdk.trace.export.SimpleSpanProcessor;
 import io.opentelemetry.sdk.trace.export.SpanExporter;
 import io.opentelemetry.sdk.trace.samplers.Sampler;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.wildfly.extension.observability.shared.FilterModel;
+import org.wildfly.extension.opentelemetry.DeploymentTelemetryConfig.Signal;
 import org.wildfly.extension.opentelemetry.api.WildFlyOpenTelemetryConfig;
 
 /**
@@ -166,7 +173,7 @@ public class OpenTelemetryServiceTestCase {
         @SuppressWarnings("unchecked")
         Map<String, String> properties = (Map<String, String>) builderProperties.get(configBuilder);
         properties.put("otel.sdk.disabled", "true");
-        OpenTelemetryService service = new OpenTelemetryService(configBuilder.build(), null, false);
+        OpenTelemetryService service = new OpenTelemetryService.Builder().config(configBuilder.build()).build();
         Field exporterField = OpenTelemetryService.class.getDeclaredField("logRecordExporter");
         exporterField.setAccessible(true);
         exporterField.set(service, new NoopLogRecordExporter());
@@ -205,13 +212,130 @@ public class OpenTelemetryServiceTestCase {
     public void testServiceCanBeRebuiltAfterRestart() {
         WildFlyOpenTelemetryConfig config = mock(WildFlyOpenTelemetryConfig.class);
         when(config.properties()).thenReturn(Map.of("otel.sdk.disabled", "true"));
-        OpenTelemetryService first = new OpenTelemetryService(config, null, false);
+        OpenTelemetryService first = new OpenTelemetryService.Builder().config(config).build();
         try {
             OpenTelemetryService second = new OpenTelemetryService.Builder().config(config).build();
             second.shutdown();
         } finally {
             first.shutdown();
         }
+    }
+
+    /** Checks all active tracer providers feed capture even when no external exporter is configured. */
+    @Test
+    public void testLocalSpanProcessorReceivesServerAndDeploymentSpans() {
+        Map<String, String> properties = Map.of(
+                "otel.traces.exporter", "none", "otel.metrics.exporter", "none", "otel.logs.exporter", "none");
+        WildFlyOpenTelemetryConfig config = mock(WildFlyOpenTelemetryConfig.class);
+        when(config.properties()).thenReturn(properties);
+        SpanProcessor processor = mock(SpanProcessor.class);
+        when(processor.isEndRequired()).thenReturn(true);
+        when(processor.forceFlush()).thenReturn(CompletableResultCode.ofSuccess());
+        OpenTelemetryService service = new OpenTelemetryService.Builder()
+                .config(config)
+                .localSpanProcessor(processor)
+                .build();
+
+        try {
+            service.getOpenTelemetry().getTracer("test").spanBuilder("server").startSpan().end();
+            ClassLoader deploymentClassLoader = getClass().getClassLoader();
+            DeploymentTelemetryConfig applicationTraces = new DeploymentTelemetryConfig(properties, Set.of(Signal.TRACES), false);
+            try (SdkTracerProvider sharedTracer = service.createDeploymentTracerProvider(
+                    service.createDeploymentResource("shared.war", "shared", Resource.empty()), null);
+                    OpenTelemetrySdk applicationSdk = OpenTelemetryDeploymentProcessor.createApplicationOpenTelemetry(
+                            applicationTraces, deploymentClassLoader, service, "owned.war", "owned", null);
+                    OpenTelemetrySdk unusedApplicationSdk = OpenTelemetryDeploymentProcessor.createApplicationOpenTelemetry(
+                            new DeploymentTelemetryConfig(false), deploymentClassLoader, service, "shared.war", "shared", null)) {
+                sharedTracer.get("test").spanBuilder("shared").startSpan().end();
+                applicationSdk.getTracer("test").spanBuilder("owned").startSpan().end();
+                unusedApplicationSdk.getTracer("test").spanBuilder("unused").startSpan().end();
+            }
+            service.getOpenTelemetry().getTracer("test").spanBuilder("after undeploy").startSpan().end();
+        } finally {
+            service.shutdown();
+        }
+
+        ArgumentCaptor<ReadableSpan> captured = ArgumentCaptor.forClass(ReadableSpan.class);
+        verify(processor, times(4)).onEnd(captured.capture());
+        List<ReadableSpan> spans = captured.getAllValues();
+        assertEquals(List.of("server", "shared", "owned", "after undeploy"), spans.stream().map(ReadableSpan::getName).toList());
+        AttributeKey<String> deploymentName = AttributeKey.stringKey("deployment.name");
+        assertEquals("shared.war", spans.get(1).toSpanData().getResource().getAttribute(deploymentName));
+        assertEquals("owned.war", spans.get(2).toSpanData().getResource().getAttribute(deploymentName));
+        verify(processor, never()).shutdown();
+    }
+
+    /** Verifies local capture across all meter providers preserves the deployment export's deltas and filters. */
+    @Test
+    public void testLocalMetricReaderReceivesFilteredServerAndDeploymentMetrics() {
+        Map<String, String> properties = Map.of(
+                "otel.traces.exporter", "none", "otel.metrics.exporter", "none", "otel.logs.exporter", "none");
+        WildFlyOpenTelemetryConfig config = mock(WildFlyOpenTelemetryConfig.class);
+        when(config.properties()).thenReturn(properties);
+        when(config.getFilters()).thenReturn(List.of(
+                new FilterModel(FilterModel.Outcome.REJECT, FilterModel.Field.METER_NAME,
+                        FilterModel.Condition.EQUALS, false, "excluded")));
+        AttributeKey<String> deploymentName = AttributeKey.stringKey("deployment.name");
+        Map<String, Long> captured = new ConcurrentHashMap<>();
+        Set<String> publishedNames = ConcurrentHashMap.newKeySet();
+        MetricExporter sink = mock(MetricExporter.class);
+        when(sink.getAggregationTemporality(any())).thenReturn(AggregationTemporality.CUMULATIVE);
+        when(sink.export(any())).thenAnswer(invocation -> {
+            Collection<MetricData> metrics = invocation.getArgument(0);
+            for (MetricData metric : metrics) {
+                publishedNames.add(metric.getName());
+                if (metric.getName().equals("requests")) {
+                    String deployment = metric.getResource().getAttribute(deploymentName);
+                    long value = metric.getLongSumData().getPoints().iterator().next().getValue();
+                    captured.put(metric.getName() + "/" + deployment, value);
+                }
+            }
+            return CompletableResultCode.ofSuccess();
+        });
+        OpenTelemetryService service = new OpenTelemetryService.Builder().config(config).localMetricExporter(sink).build();
+        DeploymentMetricReader externalReader = new DeploymentMetricReader(AggregationTemporality.DELTA);
+        DeploymentTelemetryConfig ownedMetrics = new DeploymentTelemetryConfig(properties, Set.of(Signal.METRICS), false);
+        ClassLoader classLoader = getClass().getClassLoader();
+        try (OpenTelemetrySdk shared = OpenTelemetryDeploymentProcessor.createApplicationOpenTelemetry(
+                     new DeploymentTelemetryConfig(false), classLoader, service, "shared.war", "shared", externalReader);
+             OpenTelemetrySdk owned = OpenTelemetryDeploymentProcessor.createApplicationOpenTelemetry(
+                     ownedMetrics, classLoader, service, "owned.war", "owned", null)) {
+            OpenTelemetrySdk server = (OpenTelemetrySdk) service.getOpenTelemetry();
+            server.getMeter("test").counterBuilder("requests").build().add(2);
+            server.getMeter("test").counterBuilder("excluded").build().add(3);
+            LongCounter sharedCounter = shared.getMeter("test").counterBuilder("requests").build();
+            sharedCounter.add(7);
+            owned.getMeter("test").counterBuilder("requests").build().add(5);
+
+            assertTrue(server.getSdkMeterProvider().forceFlush().join(5, TimeUnit.SECONDS).isSuccess());
+            assertTrue(shared.getSdkMeterProvider().forceFlush().join(5, TimeUnit.SECONDS).isSuccess());
+            assertTrue(owned.getSdkMeterProvider().forceFlush().join(5, TimeUnit.SECONDS).isSuccess());
+            assertEquals(Map.of("requests/null", 2L, "requests/shared.war", 7L, "requests/owned.war", 5L), captured);
+            assertEquals(7L, collectRequestDelta(externalReader));
+
+            sharedCounter.add(3);
+            assertTrue(shared.getSdkMeterProvider().forceFlush().join(5, TimeUnit.SECONDS).isSuccess());
+            assertEquals(10L, captured.get("requests/shared.war"));
+            assertEquals(3L, collectRequestDelta(externalReader));
+        } finally {
+            service.shutdown();
+        }
+        assertFalse(publishedNames.contains("excluded"));
+        verify(sink, atLeastOnce()).getAggregationTemporality(InstrumentType.COUNTER);
+        verify(sink, never()).shutdown();
+    }
+
+    /**
+     * Reads the test counter from a batch that may also contain SDK metrics.
+     *
+     * @param reader the deployment's external reader
+     * @return the exported request delta
+     */
+    private static long collectRequestDelta(DeploymentMetricReader reader) {
+        return reader.collectAllMetrics().stream()
+                .filter(metric -> metric.getName().equals("requests"))
+                .findFirst().orElseThrow()
+                .getLongSumData().getPoints().iterator().next().getValue();
     }
 
     /** Verifies deployment shutdown flushes but does not close server-owned span processors. */

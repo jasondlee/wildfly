@@ -31,6 +31,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 
+import io.opentelemetry.sdk.metrics.export.MetricExporter;
+import io.opentelemetry.sdk.trace.SpanProcessor;
 import io.smallrye.common.function.Functions;
 import io.vertx.core.Vertx;
 import org.jboss.as.controller.AttributeDefinition;
@@ -287,16 +289,33 @@ class OpenTelemetrySubsystemRegistrar implements SubsystemResourceDefinitionRegi
         ServiceDependency<Vertx> vertxDep = injectVertx
                 ? VertxProxyReflection.dependency()
                 : ServiceDependency.from(Vertx::vertx);
+        // Schema loading also runs without the OpenTelemetry SDK on the classpath.
+        NullaryServiceDescriptor<SpanProcessor> localSpanProcessor =
+                NullaryServiceDescriptor.of("org.wildfly.extension.opentelemetry.local-span-processor", SpanProcessor.class);
+        NullaryServiceDescriptor<MetricExporter> localMetricExporter =
+                NullaryServiceDescriptor.of("org.wildfly.extension.opentelemetry.local-metric-exporter", MetricExporter.class);
+        ServiceDependency<SpanProcessor> localSpanProcessorDep =
+                context.hasOptionalCapability(localSpanProcessor, OPENTELEMETRY_CAPABILITY, null)
+                        ? ServiceDependency.on(localSpanProcessor)
+                        : ServiceDependency.of(null);
+        ServiceDependency<MetricExporter> localMetricExporterDep =
+                context.hasOptionalCapability(localMetricExporter, OPENTELEMETRY_CAPABILITY, null)
+                        ? ServiceDependency.on(localMetricExporter)
+                        : ServiceDependency.of(null);
 
         installers.add(ServiceInstaller.BlockingBuilder
             .of(() -> new OpenTelemetryService.Builder()
                 .config(configDep.get())
                 .vertx(vertxDep.get())
                 .sharedVertx(injectVertx)
+                .localSpanProcessor(localSpanProcessorDep.get())
+                .localMetricExporter(localMetricExporterDep.get())
                 .build())
             .provides(OPENTELEMETRY_SERVICE)
             .requires(configDep)
             .requires(vertxDep)
+            .requires(localSpanProcessorDep)
+            .requires(localMetricExporterDep)
             .withLifecycle(BlockingLifecycle.compose(Functions.discardingConsumer(), OpenTelemetryService::shutdown))
             .startWhen(StartWhen.INSTALLED)
             .build());

@@ -11,6 +11,7 @@ import static org.wildfly.extension.opentelemetry.api.WildFlyOpenTelemetryConfig
 
 import java.security.AccessController;
 import java.security.PrivilegedAction;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -35,8 +36,13 @@ import io.opentelemetry.sdk.logs.SdkLoggerProvider;
 import io.opentelemetry.sdk.logs.data.LogRecordData;
 import io.opentelemetry.sdk.logs.export.BatchLogRecordProcessor;
 import io.opentelemetry.sdk.logs.export.LogRecordExporter;
+import io.opentelemetry.sdk.metrics.InstrumentType;
 import io.opentelemetry.sdk.metrics.SdkMeterProvider;
+import io.opentelemetry.sdk.metrics.SdkMeterProviderBuilder;
+import io.opentelemetry.sdk.metrics.data.AggregationTemporality;
+import io.opentelemetry.sdk.metrics.data.MetricData;
 import io.opentelemetry.sdk.metrics.export.MetricExporter;
+import io.opentelemetry.sdk.metrics.export.PeriodicMetricReader;
 import io.opentelemetry.sdk.resources.Resource;
 import io.opentelemetry.sdk.trace.ReadWriteSpan;
 import io.opentelemetry.sdk.trace.ReadableSpan;
@@ -63,6 +69,7 @@ public final class OpenTelemetryService {
      */
     private static final AttributeKey<String> DEPLOYMENT_NAME = AttributeKey.stringKey("deployment.name");
     private static final Object GLOBAL_ROUTER_LOCK = new Object();
+    private static final Duration LOCAL_METRIC_INTERVAL = Duration.ofSeconds(5);
     private static final RoutingOpenTelemetry GLOBAL_ROUTER = new RoutingOpenTelemetry(OpenTelemetry.noop());
     private static boolean globalRouterRegistered;
 
@@ -73,6 +80,8 @@ public final class OpenTelemetryService {
     private final ConcurrentHashMap<String, AggregatingMetricExporter.DeploymentMetricReaderHandle> deploymentMetricReaders;
     private final List<AutoCloseable> closeables = new ArrayList<>();
     private final List<SpanProcessor> spanProcessors = new ArrayList<>();
+    private final SpanProcessor localSpanProcessor;
+    private final MetricExporter localMetricExporter;
     private volatile Resource serverResource = Resource.getDefault();
     private RoutingOpenTelemetryLogHandler logHandler;
     private BatchLogRecordProcessor deploymentLogRecordProcessor;
@@ -84,15 +93,24 @@ public final class OpenTelemetryService {
     /**
      * Creates and configures the server OpenTelemetry runtime.
      *
-     * @param config      the resolved subsystem configuration
-     * @param vertx       the Vert.x subsystem instance, or {@code null} when unavailable
-     * @param sharedVertx whether the Vertx instance is a shared. Determines if it's manually closed with this service.
+     * @param config the resolved subsystem configuration
+     * @param vertx the Vert.x subsystem instance, or {@code null} when unavailable
+     * @param sharedVertx whether the Vert.x instance is shared and must remain open when this service stops
+     * @param localSpanProcessor the optional capture processor owned by the capture service
+     * @param localMetricExporter the optional capture sink owned by the capture service
      */
-    OpenTelemetryService(WildFlyOpenTelemetryConfig config, Vertx vertx, boolean sharedVertx) {
+    private OpenTelemetryService(WildFlyOpenTelemetryConfig config, Vertx vertx, boolean sharedVertx,
+                                 SpanProcessor localSpanProcessor, MetricExporter localMetricExporter) {
         this.deploymentMetricReaders = new ConcurrentHashMap<>();
         this.configuredServiceName = config.properties().get(OTEL_SERVICE_NAME);
         this.metricFilters = config.getFilters();
         this.routingOpenTelemetry = GLOBAL_ROUTER;
+        this.localSpanProcessor = localSpanProcessor;
+        this.localMetricExporter = localMetricExporter == null ? null
+                : filterMetricExporter(new LocalMetricExporter(localMetricExporter));
+        if (localSpanProcessor != null) {
+            spanProcessors.add(localSpanProcessor);
+        }
 
         // Register server-provided Vertx instance with SmallRye OpenTelemetry to make it
         // available for use by exporters, even in non-CDI environments. If the lookup in the
@@ -160,6 +178,7 @@ public final class OpenTelemetryService {
                 this.metricExporter = new AggregatingMetricExporter(filterMetricExporter(exporter), () -> deploymentMetricReaders);
                 return metricExporter;
             })
+            .addMeterProviderCustomizer((meterProvider, configProps) -> registerLocalMetricReader(meterProvider))
             .addSamplerCustomizer((sampler, configProps) -> {
                 this.sampler = sampler;
                 return sampler;
@@ -168,6 +187,7 @@ public final class OpenTelemetryService {
                 spanProcessors.add(spanProcessor);
                 return spanProcessor;
             })
+            .addTracerProviderCustomizer((tracerProvider, configProps) -> registerLocalSpanProcessor(tracerProvider))
             .addLogRecordExporterCustomizer((exporter, configProps) -> {
                 // Capture the exporter so deployments can export logs under their own service.name.
                 this.logRecordExporter = exporter;
@@ -184,6 +204,27 @@ public final class OpenTelemetryService {
             closeables.add(doPrivilegedIfChecking(() -> RuntimeTelemetry.create(otel)));
         }
         return otel;
+    }
+
+    /**
+     * Adds local capture alongside the configured exporters while leaving the processor lifecycle with its provider.
+     *
+     * @param builder the tracer provider receiving the capture processor
+     * @return the tracer provider builder
+     */
+    SdkTracerProviderBuilder registerLocalSpanProcessor(SdkTracerProviderBuilder builder) {
+        return localSpanProcessor == null ? builder : builder.addSpanProcessor(new NonClosingSpanProcessor(localSpanProcessor));
+    }
+
+    /**
+     * Registers an independent reader so local collection cannot consume the remote export's deltas.
+     *
+     * @param builder the meter provider receiving the capture reader
+     * @return the meter provider builder
+     */
+    SdkMeterProviderBuilder registerLocalMetricReader(SdkMeterProviderBuilder builder) {
+        return localMetricExporter == null ? builder : builder.registerMetricReader(
+                PeriodicMetricReader.builder(localMetricExporter).setInterval(LOCAL_METRIC_INTERVAL).build());
     }
 
     /**
@@ -474,6 +515,8 @@ public final class OpenTelemetryService {
         private boolean sharedVertx;
         private WildFlyOpenTelemetryConfig config;
         private Vertx vertx;
+        private SpanProcessor localSpanProcessor;
+        private MetricExporter localMetricExporter;
 
         /**
          * Sets the resolved subsystem configuration.
@@ -503,6 +546,28 @@ public final class OpenTelemetryService {
         }
 
         /**
+         * Sets the optional processor supplied by the local capture capability.
+         *
+         * @param localSpanProcessor the capture processor, or {@code null} when capture is unavailable
+         * @return this builder
+         */
+        public Builder localSpanProcessor(SpanProcessor localSpanProcessor) {
+            this.localSpanProcessor = localSpanProcessor;
+            return this;
+        }
+
+        /**
+         * Sets the optional local sink. It can receive concurrent batches and owns its own lifecycle.
+         *
+         * @param localMetricExporter the capture sink, or {@code null} when capture is unavailable
+         * @return this builder
+         */
+        public Builder localMetricExporter(MetricExporter localMetricExporter) {
+            this.localMetricExporter = localMetricExporter;
+            return this;
+        }
+
+        /**
          * Creates the configured service.
          *
          * @return the configured service
@@ -512,7 +577,34 @@ public final class OpenTelemetryService {
             if (config == null) {
                 throw new IllegalStateException("config is required");
             }
-            return new OpenTelemetryService(config, vertx, sharedVertx);
+            return new OpenTelemetryService(config, vertx, sharedVertx, localSpanProcessor, localMetricExporter);
+        }
+    }
+
+    /** Leaves the shared sink open when an individual provider shuts down its reader. */
+    private record LocalMetricExporter(MetricExporter sink) implements MetricExporter {
+        /** {@inheritDoc} */
+        @Override
+        public CompletableResultCode export(Collection<MetricData> metrics) {
+            return metrics.isEmpty() ? CompletableResultCode.ofSuccess() : sink.export(metrics);
+        }
+
+        /** {@inheritDoc} */
+        @Override
+        public AggregationTemporality getAggregationTemporality(InstrumentType instrumentType) {
+            return sink.getAggregationTemporality(instrumentType);
+        }
+
+        /** {@inheritDoc} */
+        @Override
+        public CompletableResultCode flush() {
+            return CompletableResultCode.ofSuccess();
+        }
+
+        /** {@inheritDoc} */
+        @Override
+        public CompletableResultCode shutdown() {
+            return CompletableResultCode.ofSuccess();
         }
     }
 
